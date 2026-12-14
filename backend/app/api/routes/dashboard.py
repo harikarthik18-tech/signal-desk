@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
-from app.db.session import get_db
+from app.db.session import get_read_db
 from app.models.change import Change
 from app.models.competitor import Competitor
 from app.models.insight import Insight
@@ -22,6 +22,7 @@ from app.schemas.dashboard import (
     DashboardResponse,
     DashboardWarning,
 )
+from app.services.cache import cache_client
 
 router = APIRouter(tags=["dashboard"])
 
@@ -31,9 +32,13 @@ _WARNING_STATUSES = ("warning", "blocked_url", "blocked_robots")
 @router.get("/api/dashboard", response_model=DashboardResponse)
 def get_dashboard(
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_read_db),
 ) -> DashboardResponse:
     """Return user-scoped KPI counts, recent changes, page warnings, and 14-day activity."""
+    cache_key = f"signaldesk:cache:dashboard:{current_user.id}"
+    cached = cache_client.get_json(cache_key)
+    if cached is not None:
+        return DashboardResponse.model_validate(cached)
     competitors_count = (
         db.scalar(
             select(func.count(Competitor.id)).where(Competitor.user_id == current_user.id)
@@ -160,7 +165,7 @@ def get_dashboard(
             )
         )
 
-    return DashboardResponse(
+    result = DashboardResponse(
         counts=DashboardCounts(
             competitors_count=competitors_count,
             tracked_pages_count=tracked_pages_count,
@@ -173,3 +178,5 @@ def get_dashboard(
         warnings=warnings,
         activity=activity,
     )
+    cache_client.set_json(cache_key, result.model_dump(mode="json"))
+    return result

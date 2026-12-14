@@ -23,6 +23,7 @@ from app.models.report import Report
 from app.models.review import Review
 from app.models.tracked_page import TrackedPage
 from app.models.user import User
+from app.services.object_storage import ObjectStorageService
 
 logger = get_logger(__name__)
 
@@ -215,13 +216,21 @@ def generate_approved_report(
 
     user_dir = Path(cfg.reports_dir) / f"user_{user.id}"
     user_dir.mkdir(parents=True, exist_ok=True)
-    file_path = user_dir / f"report_{uuid.uuid4().hex}.pdf"
+    filename = f"report_{uuid.uuid4().hex}.pdf"
+    file_path = user_dir / filename
     file_path.write_bytes(pdf_bytes)
+
+    storage_key = ObjectStorageService(cfg).put_bytes(
+        f"reports/user_{user.id}/{filename}",
+        pdf_bytes,
+        content_type="application/pdf",
+    )
 
     report = Report(
         user_id=user.id,
         title=report_title,
         status="generated",
+        storage_key=storage_key,
         file_path=str(file_path.resolve()),
         finding_count=len(rows),
         created_at=now,

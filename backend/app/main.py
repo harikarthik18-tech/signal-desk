@@ -16,6 +16,11 @@ from app.api.routes.reviews import router as reviews_router
 from app.api.routes.scans import router as scans_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
+from app.core.metrics import (
+    HTTP_REQUEST_DURATION_SECONDS,
+    HTTP_REQUESTS_TOTAL,
+    metrics_response,
+)
 
 
 def create_app() -> FastAPI:
@@ -44,8 +49,18 @@ def create_app() -> FastAPI:
         request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         start = time.perf_counter()
         response = await call_next(request)
-        duration_ms = round((time.perf_counter() - start) * 1000, 2)
+        elapsed = time.perf_counter() - start
+        duration_ms = round(elapsed * 1000, 2)
         response.headers["X-Request-ID"] = request_id
+        HTTP_REQUESTS_TOTAL.labels(
+            method=request.method,
+            path=request.url.path,
+            status_code=str(response.status_code),
+        ).inc()
+        HTTP_REQUEST_DURATION_SECONDS.labels(
+            method=request.method,
+            path=request.url.path,
+        ).observe(elapsed)
         logger.info(
             "HTTP request completed",
             extra={
@@ -68,6 +83,10 @@ def create_app() -> FastAPI:
     app.include_router(dashboard_router)
     app.include_router(reports_router)
     app.include_router(chat_router)
+
+    @app.get("/metrics", include_in_schema=False)
+    def prometheus_metrics():
+        return metrics_response()
 
     return app
 

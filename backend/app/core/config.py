@@ -16,7 +16,14 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     database_url: str = "sqlite:///./signaldesk_dev.db"
+    database_read_url: str = ""
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
     redis_url: str = "redis://localhost:6379/0"
+    redis_cache_ttl_seconds: int = 60
+
+    def resolved_read_database_url(self) -> str:
+        return self.database_read_url or self.database_url
 
     jwt_secret_key: str = _DEV_DEFAULT_JWT_SECRET
     jwt_algorithm: str = "HS256"
@@ -60,8 +67,15 @@ class Settings(BaseSettings):
     ollama_cb_failure_threshold: int = 3
     ollama_cb_recovery_seconds: float = 30.0
 
-    # Reports storage (Phase 6)
+    # Reports & object storage (Phase 6 & 7)
     reports_dir: str = "./storage/reports"
+    s3_endpoint_url: str = ""
+    s3_access_key_id: str = ""
+    s3_secret_access_key: str = ""
+    s3_bucket_name: str = "signaldesk-artifacts"
+    s3_region: str = "us-east-1"
+    s3_use_ssl: bool = False
+    snapshot_archive_days: int = 30
 
     def resolved_ollama_secondary_url(self) -> str:
         return self.ollama_secondary_url or self.ollama_base_url

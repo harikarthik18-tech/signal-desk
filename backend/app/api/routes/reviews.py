@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.logging import get_logger
-from app.db.session import get_db
+from app.db.session import get_db, get_read_db
 from app.models.change import Change
 from app.models.competitor import Competitor
 from app.models.insight import Insight
@@ -15,6 +15,7 @@ from app.models.review import Review
 from app.models.tracked_page import TrackedPage
 from app.models.user import User
 from app.schemas.reviews import ReviewDecisionRequest, ReviewQueueItemResponse
+from app.services.cache import invalidate_user_cache
 
 router = APIRouter(tags=["reviews"])
 logger = get_logger(__name__)
@@ -61,7 +62,7 @@ def _to_review_item(
 def list_review_queue(
     decision: Optional[str] = Query(default=None),
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_read_db),
 ) -> List[ReviewQueueItemResponse]:
     """List review queue items owned by the authenticated user."""
     stmt = (
@@ -126,6 +127,7 @@ def decide_review(
     db.commit()
     db.refresh(review)
     db.refresh(change)
+    invalidate_user_cache(current_user.id)
 
     logger.info(
         "Review decision recorded",

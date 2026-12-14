@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import get_current_user
 from app.core.logging import get_logger
-from app.db.session import get_db
+from app.db.session import get_db, get_read_db
 from app.models.competitor import Competitor
 from app.models.tracked_page import TrackedPage
 from app.models.user import User
@@ -21,6 +21,7 @@ from app.schemas.tracked_page import (
     TrackedPageResponse,
     TrackedPageUpdate,
 )
+from app.services.cache import cache_client, invalidate_user_cache
 
 router = APIRouter(tags=["competitors"])
 logger = get_logger(__name__)
@@ -85,6 +86,7 @@ def create_competitor(
     db.add(competitor)
     db.commit()
     db.refresh(competitor)
+    invalidate_user_cache(current_user.id)
     logger.info(
         "Competitor created",
         extra={"user_id": current_user.id, "competitor_id": competitor.id},
@@ -95,23 +97,30 @@ def create_competitor(
 @router.get("/api/competitors", response_model=List[CompetitorResponse])
 def list_competitors(
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_read_db),
 ) -> List[CompetitorResponse]:
     """List only the authenticated user's competitors and their tracked pages."""
+    cache_key = f"signaldesk:cache:competitors:{current_user.id}"
+    cached = cache_client.get_json(cache_key)
+    if cached is not None:
+        return [CompetitorResponse.model_validate(item) for item in cached]
+
     competitors = db.scalars(
         select(Competitor)
         .where(Competitor.user_id == current_user.id)
         .options(selectinload(Competitor.tracked_pages))
         .order_by(Competitor.created_at.desc(), Competitor.id.desc())
     ).all()
-    return [CompetitorResponse.model_validate(item) for item in competitors]
+    result = [CompetitorResponse.model_validate(item) for item in competitors]
+    cache_client.set_json(cache_key, [item.model_dump(mode="json") for item in result])
+    return result
 
 
 @router.get("/api/competitors/{competitor_id}", response_model=CompetitorResponse)
 def get_competitor(
     competitor_id: int,
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_read_db),
 ) -> CompetitorResponse:
     """Get a single competitor owned by the authenticated user."""
     competitor = _get_user_competitor(db, current_user.id, competitor_id, with_pages=True)
@@ -140,6 +149,7 @@ def update_competitor(
 
     db.commit()
     db.refresh(competitor)
+    invalidate_user_cache(current_user.id)
     logger.info(
         "Competitor updated",
         extra={"user_id": current_user.id, "competitor_id": competitor.id},
@@ -157,6 +167,7 @@ def delete_competitor(
     competitor = _get_user_competitor(db, current_user.id, competitor_id)
     db.delete(competitor)
     db.commit()
+    invalidate_user_cache(current_user.id)
     logger.info(
         "Competitor deleted",
         extra={"user_id": current_user.id, "competitor_id": competitor_id},
@@ -194,6 +205,7 @@ def add_tracked_page(
             detail="This URL is already tracked for the competitor.",
         )
     db.refresh(page)
+    invalidate_user_cache(current_user.id)
     logger.info(
         "Tracked page created",
         extra={
@@ -209,7 +221,7 @@ def add_tracked_page(
 def list_tracked_pages(
     competitor_id: int,
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_read_db),
 ) -> List[TrackedPageResponse]:
     """List tracked URLs for a competitor owned by the authenticated user."""
     _get_user_competitor(db, current_user.id, competitor_id)
@@ -228,7 +240,7 @@ def list_tracked_pages(
 def get_tracked_page(
     page_id: int,
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_read_db),
 ) -> TrackedPageResponse:
     """Retrieve a tracked page owned by the authenticated user."""
     page = _get_user_page(db, current_user.id, page_id)
@@ -262,6 +274,7 @@ def update_tracked_page(
             detail="This URL is already tracked for the competitor.",
         )
     db.refresh(page)
+    invalidate_user_cache(current_user.id)
     logger.info(
         "Tracked page updated",
         extra={"user_id": current_user.id, "page_id": page.id},
@@ -279,6 +292,7 @@ def delete_tracked_page(
     page = _get_user_page(db, current_user.id, page_id)
     db.delete(page)
     db.commit()
+    invalidate_user_cache(current_user.id)
     logger.info(
         "Tracked page deleted",
         extra={"user_id": current_user.id, "page_id": page_id},

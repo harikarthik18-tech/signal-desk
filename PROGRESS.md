@@ -1,7 +1,7 @@
 # SignalDesk AI — Progress Tracker
 
 ## Current Phase
-- **Phase 6: Reports and Research Chat** — Completed (awaiting `NEXT` to start Phase 7)
+- **Phase 7: Production Setup** — Completed (All 7 Phases Complete)
 
 ## Phase Status
 - [x] Phase 1: Foundation
@@ -10,12 +10,19 @@
 - [x] Phase 4: AI Analysis and Evidence Check
 - [x] Phase 5: Dashboard and Review Queue
 - [x] Phase 6: Reports and Research Chat
-- [ ] Phase 7: Production Setup
+- [x] Phase 7: Production Setup
 
-## Phase 6 Summary
-- Added `reportlab` and `pypdf` to `backend/requirements.txt` and installed into `backend/.venv`.
-- Added Alembic migration `0003_fts_indexes` (`backend/alembic/versions/0003_fts_indexes.py`) creating PostgreSQL full-text search GIN indexes on `insights` and `snapshots`.
-- Implemented PDF report generator (`backend/app/services/report_generator.py`) and endpoints (`backend/app/api/routes/reports.py`): generates PDFs exclusively from `approved` and `edited` findings grouped by competitor with dates and sources; `rejected` and `pending` findings are excluded (`POST /api/reports/generate`, `GET /api/reports`, `GET /api/reports/{id}/download`).
-- Implemented Research Chat (`backend/app/services/research_chat.py`, `backend/app/api/routes/chat.py`): uses PostgreSQL FTS (`to_tsvector` / `websearch_to_tsquery` / `ts_rank`) with SQLite fallback over the user's own data, answers only from retrieved sources with source links, and explicitly reports when the answer is not in tracked data (`POST /api/chat`).
-- Built `ReportsPage.jsx` and `ResearchChatPage.jsx` in `frontend/src/pages/` and enabled both tabs in `Layout.jsx` and `App.jsx`.
-- Verified **50 passed** in backend pytest (`tests/test_reports_and_chat.py` + Phases 1–5), **3 passed** in frontend Vitest, clean `vite build`, and PostgreSQL GIN index DDL generation.
+## Phase 7 Summary
+- Added `boto3` and `prometheus-client` to `backend/requirements.txt` and installed into `backend/.venv`.
+- Added read-replica routing (`get_read_db` with automatic primary fallback in `backend/app/db/session.py`), Redis JSON cache with direct database fallback (`backend/app/services/cache.py`), S3-compatible object storage + gzip snapshot archival (`backend/app/services/object_storage.py`), and Prometheus `/metrics` (`backend/app/core/metrics.py`).
+- Created `backend/Dockerfile` and `frontend/Dockerfile`.
+- Created production infrastructure in `infra/`:
+  - `infra/docker-compose.prod.yml` (Nginx TLS edge proxy, 2 stateless API instances, scalable Celery workers, 1 APScheduler, PgBouncer, PostgreSQL primary + streaming read replica, Redis, MinIO object storage, 2 Ollama instances, daily backup service, optional Prometheus + Grafana)
+  - `infra/nginx/nginx.conf` & `infra/nginx/generate-self-signed-cert.sh`
+  - `infra/pgbouncer/pgbouncer.ini` & `infra/postgres/init-primary.sh` / `init-replica.sh`
+  - `infra/prometheus/prometheus.yml`, `infra/prometheus/alerts.yml`, `infra/grafana/provisioning/datasources/prometheus.yml`
+  - `infra/scripts/backup.sh`, `infra/scripts/restore.sh`, and `infra/RUNBOOK.md` (with replica-promotion steps).
+- Verified **54 passed** in backend pytest (including Redis-down DB fallback, S3 snapshot archival & stateless PDF download, YAML/bash validation, and backup/restore roundtrip), **3 passed** in frontend Vitest, and clean `vite build`.
+
+## Environment Note
+- `docker` is not installed on this host, so container startup (`docker-compose.prod.yml`) was validated via YAML schema/service checks rather than live Docker container execution on this machine; backup/restore roundtrip, Redis fallback, S3 archival, and `/metrics` were executed and verified locally.

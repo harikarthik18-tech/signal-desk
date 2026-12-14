@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
-from app.db.session import get_db
+from app.db.session import get_read_db
 from app.models.user import User
 from app.schemas.chat import ChatRequest, ChatResponse, ChatSourceResponse
 from app.services.research_chat import answer_research_question
@@ -14,7 +14,7 @@ router = APIRouter(tags=["chat"])
 async def research_chat(
     payload: ChatRequest,
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_read_db),
 ) -> ChatResponse:
     """Answer a question strictly from the authenticated user's tracked data."""
     result = await answer_research_question(

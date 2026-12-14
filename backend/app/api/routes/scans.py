@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.api.routes.competitors import _get_user_competitor, _get_user_page
-from app.db.session import get_db
+from app.db.session import get_db, get_read_db
 from app.models.change import Change
 from app.models.dead_letter_job import DeadLetterJob
 from app.models.tracked_page import TrackedPage
@@ -135,7 +135,7 @@ def list_changes(
     competitor_id: Optional[int] = Query(default=None),
     page_id: Optional[int] = Query(default=None),
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_read_db),
 ) -> List[ChangeResponse]:
     """List detected changes owned by the authenticated user (direct DB read)."""
     stmt = select(Change).where(Change.user_id == current_user.id)
@@ -156,7 +156,7 @@ def list_changes(
 def get_change(
     change_id: int,
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_read_db),
 ) -> ChangeResponse:
     """Get a single detected change owned by the authenticated user."""
     change = db.scalar(
@@ -176,7 +176,7 @@ def get_change(
 @router.get("/api/scans/dlq", response_model=List[DeadLetterJobResponse])
 def list_dead_letter_jobs(
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_read_db),
 ) -> List[DeadLetterJobResponse]:
     """List dead-lettered scan jobs for the authenticated user (direct DB read)."""
     jobs = db.scalars(

@@ -22,3 +22,5 @@ frontend/dist/
 .DS_Store
 storage/
 backend/storage/
+backups/
+infra/nginx/certs/

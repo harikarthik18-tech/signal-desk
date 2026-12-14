@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
-from app.db.session import get_db
+from app.db.session import get_db, get_read_db
 from app.models.change import Change
 from app.models.competitor import Competitor
 from app.models.insight import Insight
@@ -13,6 +13,7 @@ from app.models.tracked_page import TrackedPage
 from app.models.user import User
 from app.schemas.insights import InsightResponse
 from app.services.ai_analyzer import analyze_change
+from app.services.cache import invalidate_user_cache
 
 router = APIRouter(tags=["insights"])
 
@@ -48,7 +49,7 @@ def list_insights(
     analysis_status: Optional[str] = Query(default=None),
     verified_only: bool = Query(default=False),
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_read_db),
 ) -> List[InsightResponse]:
     """List AI insights (and raw diffs for no_ai/unanalyzed items) for the current user."""
     stmt = (
@@ -73,7 +74,7 @@ def list_insights(
 def get_insight(
     insight_id: int,
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_read_db),
 ) -> InsightResponse:
     """Retrieve a single insight owned by the authenticated user."""
     row = db.execute(
@@ -118,4 +119,5 @@ async def analyze_change_now(
         )
     change, page, competitor = row
     insight = await analyze_change(db, change)
+    invalidate_user_cache(current_user.id)
     return _build_insight_response(insight, change, page, competitor)
