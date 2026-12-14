@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     ollama_cb_failure_threshold: int = 3
     ollama_cb_recovery_seconds: float = 30.0
 
+    # Reports storage (Phase 6)
+    reports_dir: str = "./storage/reports"
+
     def resolved_ollama_secondary_url(self) -> str:
         return self.ollama_secondary_url or self.ollama_base_url
 

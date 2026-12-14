@@ -18,6 +18,9 @@ vi.mock("../api/client", async () => {
     scanNowAll: vi.fn(),
     listReviews: vi.fn(),
     decideReview: vi.fn(),
+    listReports: vi.fn(),
+    generateReport: vi.fn(),
+    askResearchChat: vi.fn(),
   };
 });
 
@@ -200,6 +203,84 @@ describe("SignalDesk AI Phase 5 UI", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent("Backend unreachable");
+    });
+  });
+
+  it("renders Reports and Research Chat screens with source links", async () => {
+    localStorage.setItem("signaldesk_token", "valid-token");
+    apiClient.fetchCurrentUser.mockResolvedValue({
+      id: 1,
+      email: "founder@example.com",
+      full_name: "Ada",
+    });
+    apiClient.fetchDashboard.mockResolvedValue({
+      counts: {
+        competitors_count: 1,
+        tracked_pages_count: 1,
+        changes_count: 1,
+        pending_reviews_count: 0,
+        approved_count: 1,
+        warnings_count: 0,
+      },
+      recent_changes: [],
+      warnings: [],
+      activity: [],
+    });
+    apiClient.listCompetitors.mockResolvedValue([
+      { id: 1, name: "Acme Cloud", tracked_pages: [] },
+    ]);
+    apiClient.listReports.mockResolvedValue([]);
+    apiClient.generateReport.mockResolvedValue({
+      id: 9,
+      title: "Weekly Brief",
+      status: "generated",
+      finding_count: 1,
+      created_at: "2026-12-14T12:00:00Z",
+    });
+    apiClient.askResearchChat.mockResolvedValue({
+      answer: "Acme Cloud raised Pro to $49/mo [1].",
+      found: true,
+      search_backend: "postgresql_fts",
+      sources: [
+        {
+          id: "insight-1",
+          source_type: "insight",
+          competitor_name: "Acme Cloud",
+          source_url: "https://acme.example/pricing",
+          title: "Acme Cloud (pricing)",
+          snippet: "Pro $49/mo",
+          date: "2026-12-14T10:00:00Z",
+          score: 0.9,
+        },
+      ],
+    });
+
+    render(<App />);
+
+    // Open Reports
+    await waitFor(() => {
+      expect(screen.getAllByRole("button", { name: "Reports" }).length).toBeGreaterThan(0);
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "Reports" })[0]);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Generate PDF" })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Generate PDF" }));
+    await waitFor(() => {
+      expect(apiClient.generateReport).toHaveBeenCalled();
+    });
+
+    // Open Research Chat
+    fireEvent.click(screen.getAllByRole("button", { name: "Research Chat" })[0]);
+    fireEvent.change(
+      screen.getByPlaceholderText("Ask about pricing, features, or product updates..."),
+      { target: { value: "What changed in Acme pricing?" } }
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Acme Cloud raised Pro to $49/mo [1].")).toBeInTheDocument();
+      expect(screen.getByText("https://acme.example/pricing")).toBeInTheDocument();
     });
   });
 });

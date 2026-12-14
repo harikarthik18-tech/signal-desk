@@ -6,6 +6,8 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { CompetitorsPage } from "./pages/CompetitorsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
+import { ReportsPage } from "./pages/ReportsPage";
+import { ResearchChatPage } from "./pages/ResearchChatPage";
 import { ReviewQueuePage } from "./pages/ReviewQueuePage";
 
 export function AuthenticatedShell() {
@@ -52,6 +54,8 @@ export function AuthenticatedShell() {
       {activeTab === "reviews" && (
         <ReviewQueuePage onReviewed={refreshPendingCount} />
       )}
+      {activeTab === "reports" && <ReportsPage />}
+      {activeTab === "chat" && <ResearchChatPage />}
     </Layout>
   );
 }

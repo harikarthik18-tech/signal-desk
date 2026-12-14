@@ -15,11 +15,8 @@ const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", icon: Activity },
   { id: "competitors", label: "Competitors", icon: Building2 },
   { id: "reviews", label: "Review Queue", icon: CheckSquare },
-];
-
-const COMING_SOON_ITEMS = [
-  { id: "reports", label: "Reports (Phase 6)", icon: FileText },
-  { id: "chat", label: "Research Chat (Phase 6)", icon: MessageSquare },
+  { id: "reports", label: "Reports", icon: FileText },
+  { id: "chat", label: "Research Chat", icon: MessageSquare },
 ];
 
 export function Layout({
@@ -79,24 +76,6 @@ export function Layout({
               </button>
             );
           })}
-
-          <div className="pt-4">
-            <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Upcoming
-            </div>
-            {COMING_SOON_ITEMS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <div
-                  key={item.id}
-                  className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-500"
-                >
-                  <Icon className="h-4 w-4" />
-                  <span>{item.label}</span>
-                </div>
-              );
-            })}
-          </div>
         </nav>
       </div>
 

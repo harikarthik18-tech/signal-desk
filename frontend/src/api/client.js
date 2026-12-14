@@ -124,4 +124,33 @@ export async function decideReview(insightId, payload) {
   return data;
 }
 
+export async function listReports() {
+  const { data } = await api.get("/api/reports");
+  return data;
+}
+
+export async function generateReport(payload) {
+  const { data } = await api.post("/api/reports/generate", payload);
+  return data;
+}
+
+export async function downloadReportPdf(reportId, fallbackFilename = "signaldesk-report.pdf") {
+  const response = await api.get(`/api/reports/${reportId}/download`, {
+    responseType: "blob",
+  });
+  const blobUrl = window.URL.createObjectURL(new Blob([response.data], { type: "application/pdf" }));
+  const link = document.createElement("a");
+  link.href = blobUrl;
+  link.setAttribute("download", fallbackFilename);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(blobUrl);
+}
+
+export async function askResearchChat(question) {
+  const { data } = await api.post("/api/chat", { question });
+  return data;
+}
+
 export default api;

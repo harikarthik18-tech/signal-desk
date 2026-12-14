@@ -145,6 +145,7 @@ async def _call_ollama_chat(
     max_concurrency: int,
     circuit_breaker: CircuitBreaker,
     http_client: Optional[httpx.AsyncClient] = None,
+    json_mode: bool = True,
 ) -> str:
     if not circuit_breaker.allow_request():
         raise ModelUnavailableError("AI circuit breaker is open.")
@@ -154,12 +155,13 @@ async def _call_ollama_chat(
     payload = {
         "model": model,
         "stream": False,
-        "format": "json",
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ],
     }
+    if json_mode:
+        payload["format"] = "json"
 
     owns_client = http_client is None
     client = http_client or httpx.AsyncClient(timeout=timeout_seconds)
