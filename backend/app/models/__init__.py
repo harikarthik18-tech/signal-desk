@@ -1,5 +1,6 @@
 from app.models.change import Change
 from app.models.competitor import Competitor
+from app.models.dead_letter_job import DeadLetterJob
 from app.models.insight import Insight
 from app.models.report import Report
 from app.models.review import Review
@@ -16,4 +17,5 @@ __all__ = [
     "Insight",
     "Review",
     "Report",
+    "DeadLetterJob",
 ]

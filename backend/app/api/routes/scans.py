@@ -1,0 +1,187 @@
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_user
+from app.api.routes.competitors import _get_user_competitor, _get_user_page
+from app.db.session import get_db
+from app.models.change import Change
+from app.models.dead_letter_job import DeadLetterJob
+from app.models.tracked_page import TrackedPage
+from app.models.user import User
+from app.schemas.scans import (
+    ChangeResponse,
+    DeadLetterJobResponse,
+    PageScanItem,
+    ScanDispatchResponse,
+)
+from app.workers.tasks import enqueue_page_scan
+
+router = APIRouter(tags=["scans"])
+
+
+def _dispatch_pages(pages: List[TrackedPage], user_id: int) -> ScanDispatchResponse:
+    items: List[PageScanItem] = []
+    for page in pages:
+        try:
+            res = enqueue_page_scan(page.id, user_id)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=f"Unable to enqueue scan on job queue: {exc}",
+            ) from exc
+        items.append(
+            PageScanItem(
+                page_id=res.page_id,
+                queued=res.queued,
+                duplicate_skipped=res.duplicate_skipped,
+                task_id=res.task_id,
+                reason=res.reason,
+            )
+        )
+
+    return ScanDispatchResponse(
+        total_pages=len(items),
+        queued_count=sum(1 for item in items if item.queued),
+        skipped_duplicate_count=sum(1 for item in items if item.duplicate_skipped),
+        results=items,
+    )
+
+
+@router.post(
+    "/api/scans/now",
+    response_model=ScanDispatchResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def scan_now_all(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ScanDispatchResponse:
+    """Enqueue immediate scans for all active tracked pages owned by the user."""
+    pages = db.scalars(
+        select(TrackedPage)
+        .where(
+            TrackedPage.user_id == current_user.id,
+            TrackedPage.is_active.is_(True),
+        )
+        .order_by(TrackedPage.id.asc())
+    ).all()
+    return _dispatch_pages(list(pages), current_user.id)
+
+
+@router.post(
+    "/api/scans/competitors/{competitor_id}",
+    response_model=ScanDispatchResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def scan_competitor_now(
+    competitor_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ScanDispatchResponse:
+    """Enqueue immediate scans for active tracked pages of one competitor."""
+    _get_user_competitor(db, current_user.id, competitor_id)
+    pages = db.scalars(
+        select(TrackedPage)
+        .where(
+            TrackedPage.competitor_id == competitor_id,
+            TrackedPage.user_id == current_user.id,
+            TrackedPage.is_active.is_(True),
+        )
+        .order_by(TrackedPage.id.asc())
+    ).all()
+    return _dispatch_pages(list(pages), current_user.id)
+
+
+@router.post(
+    "/api/scans/pages/{page_id}",
+    response_model=PageScanItem,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def scan_page_now(
+    page_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> PageScanItem:
+    """Enqueue an immediate scan for a single tracked page with duplicate protection."""
+    page = _get_user_page(db, current_user.id, page_id)
+    try:
+        res = enqueue_page_scan(page.id, current_user.id)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Unable to enqueue scan on job queue: {exc}",
+        ) from exc
+
+    if res.duplicate_skipped:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=res.reason or "A scan for this page is already in progress.",
+        )
+
+    return PageScanItem(
+        page_id=res.page_id,
+        queued=res.queued,
+        duplicate_skipped=res.duplicate_skipped,
+        task_id=res.task_id,
+        reason=res.reason,
+    )
+
+
+@router.get("/api/changes", response_model=List[ChangeResponse])
+def list_changes(
+    competitor_id: Optional[int] = Query(default=None),
+    page_id: Optional[int] = Query(default=None),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> List[ChangeResponse]:
+    """List detected changes owned by the authenticated user (direct DB read)."""
+    stmt = select(Change).where(Change.user_id == current_user.id)
+    if page_id is not None:
+        stmt = stmt.where(Change.tracked_page_id == page_id)
+    if competitor_id is not None:
+        stmt = stmt.join(TrackedPage, Change.tracked_page_id == TrackedPage.id).where(
+            TrackedPage.competitor_id == competitor_id
+        )
+
+    changes = db.scalars(
+        stmt.order_by(Change.detected_at.desc(), Change.id.desc())
+    ).all()
+    return [ChangeResponse.model_validate(item) for item in changes]
+
+
+@router.get("/api/changes/{change_id}", response_model=ChangeResponse)
+def get_change(
+    change_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ChangeResponse:
+    """Get a single detected change owned by the authenticated user."""
+    change = db.scalar(
+        select(Change).where(
+            Change.id == change_id,
+            Change.user_id == current_user.id,
+        )
+    )
+    if change is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Change not found.",
+        )
+    return ChangeResponse.model_validate(change)
+
+
+@router.get("/api/scans/dlq", response_model=List[DeadLetterJobResponse])
+def list_dead_letter_jobs(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> List[DeadLetterJobResponse]:
+    """List dead-lettered scan jobs for the authenticated user (direct DB read)."""
+    jobs = db.scalars(
+        select(DeadLetterJob)
+        .where(DeadLetterJob.user_id == current_user.id)
+        .order_by(DeadLetterJob.failed_at.desc(), DeadLetterJob.id.desc())
+    ).all()
+    return [DeadLetterJobResponse.model_validate(job) for job in jobs]

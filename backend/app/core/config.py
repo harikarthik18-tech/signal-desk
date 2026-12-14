@@ -36,6 +36,39 @@ class Settings(BaseSettings):
     playwright_fallback_enabled: bool = True
     playwright_timeout_ms: int = 15000
 
+    # Background jobs, scheduler & DLQ (Phase 3)
+    celery_broker_url: str = ""
+    celery_result_backend: str = ""
+    celery_task_always_eager: bool = False
+    celery_max_retries: int = 3
+    celery_retry_backoff_seconds: int = 2
+    dlq_queue_name: str = "signaldesk.dlq"
+    dlq_redis_list_key: str = "signaldesk:dlq:jobs"
+    scan_lock_ttl_seconds: int = 300
+    weekly_scan_day_of_week: str = "mon"
+    weekly_scan_hour: int = 2
+    weekly_scan_minute: int = 0
+
+    # AI analysis (Phase 4)
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_secondary_url: str = ""
+    ollama_primary_model: str = "qwen3:4b"
+    ollama_secondary_model: str = "qwen2.5:3b"
+    ollama_timeout_seconds: float = 30.0
+    ollama_max_concurrency: int = 2
+    ollama_json_max_retries: int = 2
+    ollama_cb_failure_threshold: int = 3
+    ollama_cb_recovery_seconds: float = 30.0
+
+    def resolved_ollama_secondary_url(self) -> str:
+        return self.ollama_secondary_url or self.ollama_base_url
+
+    def resolved_celery_broker_url(self) -> str:
+        return self.celery_broker_url or self.redis_url
+
+    def resolved_celery_result_backend(self) -> str:
+        return self.celery_result_backend or self.redis_url
+
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),
         env_file_encoding="utf-8",

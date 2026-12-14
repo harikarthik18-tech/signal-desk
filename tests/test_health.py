@@ -72,6 +72,7 @@ def test_alembic_initial_migration_upgrade_and_downgrade(
             "insights",
             "reviews",
             "reports",
+            "dead_letter_jobs",
         }
         assert expected.issubset(tables)
         engine.dispose()
