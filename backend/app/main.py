@@ -7,8 +7,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes.auth import router as auth_router
 from app.api.routes.collection import router as collection_router
 from app.api.routes.competitors import router as competitors_router
+from app.api.routes.dashboard import router as dashboard_router
 from app.api.routes.health import router as health_router
 from app.api.routes.insights import router as insights_router
+from app.api.routes.reviews import router as reviews_router
 from app.api.routes.scans import router as scans_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
@@ -60,6 +62,8 @@ def create_app() -> FastAPI:
     app.include_router(collection_router)
     app.include_router(scans_router)
     app.include_router(insights_router)
+    app.include_router(reviews_router)
+    app.include_router(dashboard_router)
 
     return app
 

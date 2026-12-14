@@ -1,0 +1,205 @@
+import React from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import App from "../App";
+import * as apiClient from "../api/client";
+
+vi.mock("../api/client", async () => {
+  const actual = await vi.importActual("../api/client");
+  return {
+    ...actual,
+    loginUser: vi.fn(),
+    registerUser: vi.fn(),
+    fetchCurrentUser: vi.fn(),
+    fetchDashboard: vi.fn(),
+    listCompetitors: vi.fn(),
+    createCompetitor: vi.fn(),
+    addTrackedPage: vi.fn(),
+    scanNowAll: vi.fn(),
+    listReviews: vi.fn(),
+    decideReview: vi.fn(),
+  };
+});
+
+describe("SignalDesk AI Phase 5 UI", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+  });
+
+  it("supports login, dashboard rendering, adding a competitor, and approving a finding", async () => {
+    apiClient.loginUser.mockResolvedValue({
+      access_token: "test-jwt",
+      token_type: "bearer",
+      user: { id: 1, email: "founder@example.com", full_name: "Ada" },
+    });
+
+    apiClient.fetchDashboard.mockResolvedValue({
+      counts: {
+        competitors_count: 1,
+        tracked_pages_count: 1,
+        changes_count: 1,
+        pending_reviews_count: 1,
+        approved_count: 0,
+        warnings_count: 1,
+      },
+      recent_changes: [
+        {
+          change_id: 10,
+          insight_id: 20,
+          competitor_name: "Acme Cloud",
+          source_url: "https://acme.example/pricing",
+          summary: "Pro tier rose from $29 to $49.",
+          category: "pricing",
+          importance: "high",
+          analysis_status: "analyzed",
+          is_verified: true,
+          decision: "pending",
+          detected_at: "2026-12-14T10:00:00Z",
+        },
+      ],
+      warnings: [
+        {
+          page_id: 5,
+          competitor_id: 1,
+          competitor_name: "Acme Cloud",
+          url: "https://acme.example/docs",
+          last_status: "warning",
+          last_warning: "Fetch failed (HTTP 503); kept last good snapshot.",
+          last_checked_at: "2026-12-14T10:00:00Z",
+        },
+      ],
+      activity: [
+        { date: "2026-12-13", changes: 0, snapshots: 1 },
+        { date: "2026-12-14", changes: 1, snapshots: 2 },
+      ],
+    });
+
+    apiClient.listCompetitors.mockResolvedValue([]);
+    apiClient.createCompetitor.mockResolvedValue({
+      id: 1,
+      name: "Acme Cloud",
+      domain: "acme.example",
+      tracked_pages: [],
+    });
+
+    apiClient.listReviews.mockResolvedValue([
+      {
+        review_id: 1,
+        insight_id: 20,
+        change_id: 10,
+        competitor_id: 1,
+        competitor_name: "Acme Cloud",
+        tracked_page_id: 4,
+        source_url: "https://acme.example/pricing",
+        page_type: "pricing",
+        before_text: "Pro $29/mo",
+        after_text: "Pro $49/mo",
+        diff_text: "- Pro $29/mo\n+ Pro $49/mo",
+        summary: "Pro tier rose from $29 to $49.",
+        category: "pricing",
+        importance: "high",
+        evidence_quote: "Pro $49/mo",
+        is_verified: true,
+        analysis_status: "analyzed",
+        model_used: "qwen3:4b",
+        decision: "pending",
+        edited_summary: null,
+        original_ai_text: "Pro tier rose from $29 to $49.",
+        reviewer_id: null,
+        reviewer_name: null,
+        notes: null,
+        reviewed_at: null,
+        detected_at: "2026-12-14T10:00:00Z",
+      },
+    ]);
+    apiClient.decideReview.mockResolvedValue({
+      insight_id: 20,
+      decision: "approved",
+    });
+
+    render(<App />);
+
+    // Login screen
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "founder@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "SecretPass123!" },
+    });
+    const signInButtons = screen.getAllByRole("button", { name: "Sign in" });
+    fireEvent.click(signInButtons[signInButtons.length - 1]);
+
+    // Dashboard renders changes and warnings
+    await waitFor(() => {
+      expect(screen.getByText("Pro tier rose from $29 to $49.")).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText("Fetch failed (HTTP 503); kept last good snapshot.")
+    ).toBeInTheDocument();
+
+    // Navigate to Competitors and add one
+    fireEvent.click(screen.getAllByRole("button", { name: "Competitors" })[0]);
+    await waitFor(() => {
+      expect(screen.getByText("No competitors tracked yet")).toBeInTheDocument();
+    });
+    fireEvent.change(
+      screen.getByPlaceholderText("Competitor name (e.g. Acme Cloud)"),
+      { target: { value: "Acme Cloud" } }
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add Competitor" }));
+    await waitFor(() => {
+      expect(apiClient.createCompetitor).toHaveBeenCalledWith({
+        name: "Acme Cloud",
+        domain: undefined,
+        description: undefined,
+      });
+    });
+
+    // Navigate to Review Queue and approve finding
+    fireEvent.click(screen.getAllByRole("button", { name: /Review Queue/i })[0]);
+    await waitFor(() => {
+      expect(screen.getByText("Pro $29/mo")).toBeInTheDocument();
+      expect(screen.getAllByText("Pro $49/mo").length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText("“Pro $49/mo”")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => {
+      expect(apiClient.decideReview).toHaveBeenCalledWith(20, {
+        decision: "approved",
+      });
+    });
+
+    // Test Edit & Reject flow
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const editArea = screen.getByDisplayValue("Pro tier rose from $29 to $49.");
+    fireEvent.change(editArea, {
+      target: { value: "Pro tier rose 69% from $29 to $49." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Save & Approve/i }));
+    await waitFor(() => {
+      expect(apiClient.decideReview).toHaveBeenCalledWith(20, {
+        decision: "edited",
+        edited_summary: "Pro tier rose 69% from $29 to $49.",
+        notes: undefined,
+      });
+    });
+  });
+
+  it("renders error banner when dashboard fails to load", async () => {
+    localStorage.setItem("signaldesk_token", "valid-token");
+    apiClient.fetchCurrentUser.mockResolvedValue({
+      id: 1,
+      email: "founder@example.com",
+      full_name: "Ada",
+    });
+    apiClient.fetchDashboard.mockRejectedValue(new Error("Backend unreachable"));
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("Backend unreachable");
+    });
+  });
+});

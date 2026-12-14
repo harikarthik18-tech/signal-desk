@@ -1,0 +1,127 @@
+import axios from "axios";
+
+export const TOKEN_STORAGE_KEY = "signaldesk_token";
+
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL || "",
+  timeout: 20000,
+});
+
+let unauthorizedCallback = null;
+
+export function setUnauthorizedHandler(handler) {
+  unauthorizedCallback = handler;
+}
+
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error?.response?.status === 401 && unauthorizedCallback) {
+      unauthorizedCallback();
+    }
+    return Promise.reject(error);
+  }
+);
+
+export function extractErrorMessage(error, fallback = "Something went wrong.") {
+  const detail = error?.response?.data?.detail;
+  if (typeof detail === "string" && detail.trim()) {
+    return detail;
+  }
+  if (Array.isArray(detail) && detail.length > 0) {
+    return detail.map((d) => d.msg || JSON.stringify(d)).join("; ");
+  }
+  if (error?.message) {
+    return error.message;
+  }
+  return fallback;
+}
+
+export async function registerUser(payload) {
+  const { data } = await api.post("/api/auth/register", payload);
+  return data;
+}
+
+export async function loginUser(payload) {
+  const { data } = await api.post("/api/auth/login", payload);
+  return data;
+}
+
+export async function fetchCurrentUser() {
+  const { data } = await api.get("/api/auth/me");
+  return data;
+}
+
+export async function fetchDashboard() {
+  const { data } = await api.get("/api/dashboard");
+  return data;
+}
+
+export async function listCompetitors() {
+  const { data } = await api.get("/api/competitors");
+  return data;
+}
+
+export async function createCompetitor(payload) {
+  const { data } = await api.post("/api/competitors", payload);
+  return data;
+}
+
+export async function updateCompetitor(competitorId, payload) {
+  const { data } = await api.patch(`/api/competitors/${competitorId}`, payload);
+  return data;
+}
+
+export async function deleteCompetitor(competitorId) {
+  await api.delete(`/api/competitors/${competitorId}`);
+}
+
+export async function addTrackedPage(competitorId, payload) {
+  const { data } = await api.post(`/api/competitors/${competitorId}/pages`, payload);
+  return data;
+}
+
+export async function updateTrackedPage(pageId, payload) {
+  const { data } = await api.patch(`/api/pages/${pageId}`, payload);
+  return data;
+}
+
+export async function deleteTrackedPage(pageId) {
+  await api.delete(`/api/pages/${pageId}`);
+}
+
+export async function collectPageNow(pageId) {
+  const { data } = await api.post(`/api/pages/${pageId}/collect`);
+  return data;
+}
+
+export async function scanNowAll() {
+  const { data } = await api.post("/api/scans/now");
+  return data;
+}
+
+export async function scanPageNow(pageId) {
+  const { data } = await api.post(`/api/scans/pages/${pageId}`);
+  return data;
+}
+
+export async function listReviews(decision = "all") {
+  const params = decision && decision !== "all" ? { decision } : {};
+  const { data } = await api.get("/api/reviews", { params });
+  return data;
+}
+
+export async function decideReview(insightId, payload) {
+  const { data } = await api.post(`/api/reviews/${insightId}/decide`, payload);
+  return data;
+}
+
+export default api;

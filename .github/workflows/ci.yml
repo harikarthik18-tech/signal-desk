@@ -1,0 +1,39 @@
+name: SignalDesk AI CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-tests:
+    name: Backend Tests & Migrations
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+
+      - name: Verify Alembic PostgreSQL DDL generation
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql+psycopg://signaldesk:signaldesk@localhost:5432/signaldesk
+        run: alembic upgrade head --sql > /dev/null
+
+      - name: Run pytest suite
+        env:
+          JWT_SECRET_KEY: ci-test-secret-key
+        run: pytest -v tests
