@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes.auth import router as auth_router
+from app.api.routes.collection import router as collection_router
 from app.api.routes.competitors import router as competitors_router
 from app.api.routes.health import router as health_router
 from app.core.config import get_settings
@@ -54,6 +55,7 @@ def create_app() -> FastAPI:
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(competitors_router)
+    app.include_router(collection_router)
 
     return app
 
