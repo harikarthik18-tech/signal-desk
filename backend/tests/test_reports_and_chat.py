@@ -263,3 +263,69 @@ def test_research_chat_answers_from_user_data_with_sources_and_isolates_users(
     assert isolated.status_code == 200
     assert isolated.json()["found"] is False
     assert isolated.json()["sources"] == []
+
+
+def test_research_chat_strips_qwen_thinking_blocks(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    import asyncio
+    import httpx
+    from app.core.config import Settings
+    from app.services.research_chat import answer_research_question
+
+    headers = register_user(client, "thinkstrip@example.com")
+    comp = client.post(
+        "/api/competitors",
+        json={"name": "ThinkCo", "domain": "thinkco.example"},
+        headers=headers,
+    ).json()
+    page = client.post(
+        f"/api/competitors/{comp['id']}/pages",
+        json={"url": "https://thinkco.example/pricing"},
+        headers=headers,
+    ).json()
+
+    owner = db_session.query(User).filter(User.email == "thinkstrip@example.com").one()
+    snap = Snapshot(
+        user_id=owner.id,
+        tracked_page_id=page["id"],
+        content_text="ThinkCo offers automated widgets for $25/mo.",
+        content_hash=hash_text("ThinkCo offers automated widgets for $25/mo."),
+        http_status=200,
+        fetch_method="httpx",
+    )
+    db_session.add(snap)
+    db_session.commit()
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "message": {
+                    "content": "Internal reasoning here\n</think>\n\nThinkCo offers automated widgets for $25/mo [1]."
+                }
+            },
+        )
+
+    cfg = Settings(
+        ollama_base_url="http://localhost:11434",
+        ollama_primary_model="qwen3:4b",
+        ollama_secondary_model="",
+    )
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as hc:
+            return await answer_research_question(
+                db_session,
+                user_id=owner.id,
+                question="What does ThinkCo offer?",
+                settings=cfg,
+                http_client=hc,
+                use_llm=True,
+            )
+
+    res = asyncio.run(run())
+    assert res.found is True
+    assert "</think>" not in res.answer
+    assert res.answer == "ThinkCo offers automated widgets for $25/mo [1]."

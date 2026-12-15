@@ -2,6 +2,7 @@ import asyncio
 import json
 import re
 from typing import Any, Dict, Optional, Tuple
+from urllib.parse import urlparse
 from weakref import WeakKeyDictionary
 
 import httpx
@@ -109,7 +110,10 @@ def get_default_circuit_breaker() -> CircuitBreaker:
 
 
 def _strip_markdown_fences(raw: str) -> str:
-    text = (raw or "").strip()
+    text = re.sub(r"<think>.*?</think>", "", raw or "", flags=re.DOTALL | re.IGNORECASE)
+    if "</think>" in text:
+        text = text.split("</think>", 1)[1]
+    text = text.strip()
     if text.startswith("```"):
         text = re.sub(r"^```[a-zA-Z0-9_-]*\s*", "", text)
         text = re.sub(r"\s*```$", "", text)
@@ -144,6 +148,7 @@ async def _call_ollama_chat(
     timeout_seconds: float,
     max_concurrency: int,
     circuit_breaker: CircuitBreaker,
+    api_key: str = "",
     http_client: Optional[httpx.AsyncClient] = None,
     json_mode: bool = True,
 ) -> str:
@@ -152,7 +157,7 @@ async def _call_ollama_chat(
 
     semaphore = _get_concurrency_semaphore(max_concurrency)
     endpoint = f"{base_url.rstrip('/')}/api/chat"
-    payload = {
+    payload: Dict[str, Any] = {
         "model": model,
         "stream": False,
         "messages": [
@@ -162,13 +167,18 @@ async def _call_ollama_chat(
     }
     if json_mode:
         payload["format"] = "json"
+    if model.lower().startswith("qwen3"):
+        payload["think"] = False
 
+    target_host = (urlparse(base_url).hostname or "").lower()
+    send_auth = bool(api_key) and target_host not in ("localhost", "127.0.0.1", "::1")
+    headers = {"Authorization": f"Bearer {api_key}"} if send_auth else None
     owns_client = http_client is None
     client = http_client or httpx.AsyncClient(timeout=timeout_seconds)
 
     try:
         async with semaphore:
-            response = await client.post(endpoint, json=payload)
+            response = await client.post(endpoint, json=payload, headers=headers)
     except (httpx.TimeoutException, httpx.TransportError) as exc:
         circuit_breaker.record_failure()
         raise ModelUnavailableError(f"Ollama request error: {exc}") from exc
@@ -240,6 +250,7 @@ async def _run_model_with_json_retries(
             timeout_seconds=settings.ollama_timeout_seconds,
             max_concurrency=settings.ollama_max_concurrency,
             circuit_breaker=circuit_breaker,
+            api_key=settings.ollama_api_key,
             http_client=http_client,
         )
         last_raw = raw

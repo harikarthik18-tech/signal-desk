@@ -99,17 +99,21 @@ export async function deleteTrackedPage(pageId) {
 }
 
 export async function collectPageNow(pageId) {
-  const { data } = await api.post(`/api/pages/${pageId}/collect`);
+  const { data } = await api.post(`/api/pages/${pageId}/collect`, null, {
+    timeout: 60000,
+  });
   return data;
 }
 
 export async function scanNowAll() {
-  const { data } = await api.post("/api/scans/now");
+  const { data } = await api.post("/api/scans/now", null, { timeout: 60000 });
   return data;
 }
 
 export async function scanPageNow(pageId) {
-  const { data } = await api.post(`/api/scans/pages/${pageId}`);
+  const { data } = await api.post(`/api/scans/pages/${pageId}`, null, {
+    timeout: 60000,
+  });
   return data;
 }
 
@@ -130,7 +134,9 @@ export async function listReports() {
 }
 
 export async function generateReport(payload) {
-  const { data } = await api.post("/api/reports/generate", payload);
+  const { data } = await api.post("/api/reports/generate", payload, {
+    timeout: 60000,
+  });
   return data;
 }
 
@@ -149,7 +155,11 @@ export async function downloadReportPdf(reportId, fallbackFilename = "signaldesk
 }
 
 export async function askResearchChat(question) {
-  const { data } = await api.post("/api/chat", { question });
+  const { data } = await api.post(
+    "/api/chat",
+    { question },
+    { timeout: 90000 }
+  );
   return data;
 }
 

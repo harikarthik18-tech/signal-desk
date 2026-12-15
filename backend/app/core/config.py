@@ -66,6 +66,7 @@ class Settings(BaseSettings):
     # AI analysis (Phase 4)
     ollama_base_url: str = "http://localhost:11434"
     ollama_secondary_url: str = ""
+    ollama_api_key: str = ""
     ollama_primary_model: str = "qwen3:4b"
     ollama_secondary_model: str = "qwen2.5:3b"
     ollama_timeout_seconds: float = 30.0

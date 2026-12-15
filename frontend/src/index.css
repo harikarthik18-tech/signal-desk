@@ -33,3 +33,96 @@
     color: var(--secondary-bg);
   }
 }
+
+@keyframes radar-sweep {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes dash-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -48;
+  }
+}
+
+@keyframes float-gentle {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes pulse-node {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scale(1.22);
+  }
+}
+
+@keyframes card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-radar-sweep {
+  transform-origin: 280px 210px;
+  animation: radar-sweep 20s linear infinite;
+}
+
+.animate-dash-flow {
+  animation: dash-flow 8s linear infinite;
+}
+
+.animate-float-gentle {
+  animation: float-gentle 6s ease-in-out infinite;
+}
+
+.animate-float-gentle-delayed {
+  animation: float-gentle 7.5s ease-in-out 1.2s infinite;
+}
+
+.animate-pulse-node {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulse-node 3.6s ease-in-out infinite;
+}
+
+.animate-card-enter {
+  animation: card-enter 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.auth-card-shadow {
+  box-shadow: 0 24px 48px -24px color-mix(in srgb, var(--dark) 18%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-radar-sweep,
+  .animate-dash-flow,
+  .animate-float-gentle,
+  .animate-float-gentle-delayed,
+  .animate-pulse-node,
+  .animate-card-enter {
+    animation: none !important;
+  }
+}

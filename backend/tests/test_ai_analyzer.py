@@ -430,3 +430,76 @@ def test_insights_endpoints_enforce_user_isolation(
     assert client.get("/api/insights", headers=user_b).json() == []
     assert client.get(f"/api/insights/{insight_id}", headers=user_b).status_code == 404
     assert client.post(f"/api/changes/{change.id}/analyze", headers=user_b).status_code == 404
+
+
+def test_ollama_api_key_sends_bearer_authorization_header(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    headers = register_user(client, "ollamakey@example.com")
+    comp = client.post("/api/competitors", json={"name": "AuthAI"}, headers=headers).json()
+    page = client.post(
+        f"/api/competitors/{comp['id']}/pages",
+        json={"url": "https://authai.example/pricing"},
+        headers=headers,
+    ).json()
+
+    owner = db_session.query(User).filter(User.email == "ollamakey@example.com").one()
+    snap = Snapshot(
+        user_id=owner.id,
+        tracked_page_id=page["id"],
+        content_text="Pro $79/mo",
+        content_hash=hash_text("Pro $79/mo"),
+    )
+    db_session.add(snap)
+    db_session.flush()
+    change = Change(
+        user_id=owner.id,
+        tracked_page_id=page["id"],
+        current_snapshot_id=snap.id,
+        diff_text="+ Pro $79/mo",
+        added_text="Pro $79/mo",
+    )
+    db_session.add(change)
+    db_session.commit()
+    db_session.refresh(change)
+
+    seen_auth: list[str] = []
+    seen_think: list[object] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_auth.append(request.headers.get("authorization", ""))
+        seen_think.append(json.loads(request.content).get("think"))
+        return httpx.Response(
+            200,
+            json={
+                "message": {
+                    "content": json.dumps(
+                        {
+                            "summary": "Pro tier set to $79/mo.",
+                            "category": "pricing",
+                            "importance": "high",
+                            "evidence_quote": "Pro $79/mo",
+                        }
+                    )
+                }
+            },
+        )
+
+    cfg = _ai_settings()
+    cfg.ollama_api_key = "test-ollama-secret"
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as hc:
+            return await analyze_change(
+                db_session,
+                change,
+                settings=cfg,
+                http_client=hc,
+                circuit_breaker=CircuitBreaker(),
+            )
+
+    insight = asyncio.run(run())
+    assert insight.analysis_status == "analyzed"
+    assert seen_auth == ["Bearer test-ollama-secret"]
+    assert seen_think == [False]
