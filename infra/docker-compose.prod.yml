@@ -34,12 +34,17 @@ services:
       context: ../backend
       dockerfile: Dockerfile
     restart: unless-stopped
-    environment:
+    environment: &api-environment
       APP_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-signaldesk}:${POSTGRES_PASSWORD:-signaldesk_dev_password}@pgbouncer:6432/${POSTGRES_DB:-signaldesk}
       DATABASE_READ_URL: postgresql+psycopg://${POSTGRES_USER:-signaldesk}:${POSTGRES_PASSWORD:-signaldesk_dev_password}@postgres-replica:5432/${POSTGRES_DB:-signaldesk}
-      REDIS_URL: redis://redis:6379/0
+      # Empty REDIS_PASSWORD (default) => redis://redis:6379/0 (no auth);
+      # set REDIS_PASSWORD => redis://:password@redis:6379/0.
+      REDIS_URL: redis://${REDIS_PASSWORD:+:${REDIS_PASSWORD}@}redis:6379/0
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      # Only api-1 runs migrations (entrypoint.sh); api-2 overrides to false.
+      RUN_MIGRATIONS: "true"
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY must be set in production}
       OLLAMA_BASE_URL: http://ollama-primary:11434
       OLLAMA_SECONDARY_URL: http://ollama-secondary:11434
@@ -60,6 +65,9 @@ services:
 
   api-2:
     <<: *api-base
+    environment:
+      <<: *api-environment
+      RUN_MIGRATIONS: "false"
 
   worker:
     build:
@@ -71,7 +79,8 @@ services:
       APP_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-signaldesk}:${POSTGRES_PASSWORD:-signaldesk_dev_password}@pgbouncer:6432/${POSTGRES_DB:-signaldesk}
-      REDIS_URL: redis://redis:6379/0
+      REDIS_URL: redis://${REDIS_PASSWORD:+:${REDIS_PASSWORD}@}redis:6379/0
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY must be set in production}
       OLLAMA_BASE_URL: http://ollama-primary:11434
       OLLAMA_SECONDARY_URL: http://ollama-secondary:11434
@@ -99,7 +108,8 @@ services:
       APP_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-signaldesk}:${POSTGRES_PASSWORD:-signaldesk_dev_password}@pgbouncer:6432/${POSTGRES_DB:-signaldesk}
-      REDIS_URL: redis://redis:6379/0
+      REDIS_URL: redis://${REDIS_PASSWORD:+:${REDIS_PASSWORD}@}redis:6379/0
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY must be set in production}
     depends_on:
       pgbouncer:
@@ -172,11 +182,14 @@ services:
       POOL_MODE: transaction
       MAX_CLIENT_CONN: 200
       DEFAULT_POOL_SIZE: 25
+    volumes:
+      - ./pgbouncer/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
     depends_on:
       postgres-primary:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "5432"]
+      # PgBouncer listens on 6432 (see pgbouncer.ini listen_port), the port the API uses.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "6432"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -185,10 +198,15 @@ services:
     image: redis:7-alpine
     container_name: signaldesk-redis
     restart: unless-stopped
+    environment:
+      # Empty by default => no auth (local dev unchanged); set to require auth.
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    # AOF persistence; --requirepass only when REDIS_PASSWORD is set.
+    command: ["sh", "-c", "if [ -n \"$$REDIS_PASSWORD\" ]; then exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\"; else exec redis-server --appendonly yes; fi"]
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "if [ -n \"$$REDIS_PASSWORD\" ]; then redis-cli -a \"$$REDIS_PASSWORD\" ping; else redis-cli ping; fi"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -228,15 +246,35 @@ services:
     image: ollama/ollama:latest
     container_name: signaldesk-ollama-primary
     restart: unless-stopped
+    environment:
+      OLLAMA_PRIMARY_MODEL: ${OLLAMA_PRIMARY_MODEL:-qwen3:4b}
+    # Auto-pull the configured model on start, then serve.
+    command: ["sh", "-c", "ollama pull $${OLLAMA_PRIMARY_MODEL:-qwen3:4b} && exec ollama serve"]
     volumes:
       - ollama_primary_data:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:11434/api/tags >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      # First pull can take a while; don't count probes during it.
+      start_period: 600s
 
   ollama-secondary:
     image: ollama/ollama:latest
     container_name: signaldesk-ollama-secondary
     restart: unless-stopped
+    environment:
+      OLLAMA_SECONDARY_MODEL: ${OLLAMA_SECONDARY_MODEL:-qwen2.5:3b}
+    command: ["sh", "-c", "ollama pull $${OLLAMA_SECONDARY_MODEL:-qwen2.5:3b} && exec ollama serve"]
     volumes:
       - ollama_secondary_data:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:11434/api/tags >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 600s
 
   backup:
     image: postgres:16-alpine
@@ -246,12 +284,19 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-signaldesk}:${POSTGRES_PASSWORD:-signaldesk_dev_password}@postgres-primary:5432/${POSTGRES_DB:-signaldesk}
       BACKUP_DIR: /backups
       BACKUP_RETENTION_DAYS: 14
+      # Optional offsite upload (empty defaults => local-only, unchanged behaviour).
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-us-east-1}
+      BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-backups}
+      BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
     volumes:
       - ./scripts:/scripts:ro
       - backups_data:/backups
     entrypoint: >
       /bin/sh -c "
-      apk add --no-cache bash python3 coreutils &&
+      apk add --no-cache bash python3 coreutils curl &&
       while true; do
         /scripts/backup.sh /backups || echo 'Backup failed';
         sleep 86400;
@@ -285,9 +330,24 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
     depends_on:
       - prometheus
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: signaldesk-alertmanager
+    restart: unless-stopped
+    profiles: ["monitoring"]
+    ports:
+      - "9093:9093"
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
 
 volumes:
   pg_primary_data:
@@ -300,3 +360,4 @@ volumes:
   reports_data:
   prometheus_data:
   grafana_data:
+  alertmanager_data:

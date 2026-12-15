@@ -18,6 +18,8 @@ vi.mock("../api/client", async () => {
     scanNowAll: vi.fn(),
     listReviews: vi.fn(),
     decideReview: vi.fn(),
+    listDeadLetterJobs: vi.fn().mockResolvedValue([]),
+    requeueDeadLetterJob: vi.fn(),
     listReports: vi.fn(),
     generateReport: vi.fn(),
     askResearchChat: vi.fn(),

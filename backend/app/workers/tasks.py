@@ -213,6 +213,27 @@ def dispatch_weekly_scans(db: Optional[Session] = None) -> List[EnqueueResult]:
             session.close()
 
 
+@celery_app.task(name="app.workers.tasks.archive_old_snapshots_task")
+def archive_old_snapshots_task() -> dict:
+    """Weekly archival of old snapshots to object storage (Celery beat).
+
+    Idempotent: only snapshots without a storage_key are candidates, so
+    re-running the task archives nothing new.
+    """
+    from app.services.object_storage import archive_old_snapshots
+
+    db = _session_factory()
+    try:
+        archived = archive_old_snapshots(db)
+        logger.info(
+            "Snapshot archival task completed",
+            extra={"archived": archived},
+        )
+        return {"status": "ok", "archived": archived}
+    finally:
+        db.close()
+
+
 @celery_app.task(name="app.workers.tasks.enqueue_weekly_scans_task")
 def enqueue_weekly_scans_task() -> dict:
     """Celery wrapper invoked by the single APScheduler process."""

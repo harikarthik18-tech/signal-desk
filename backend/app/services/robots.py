@@ -29,9 +29,17 @@ class _CachedRobots:
 class RobotsChecker:
     """Fetches, parses, and caches robots.txt rules per origin with SSRF checks."""
 
-    def __init__(self, ttl_seconds: int = 3600, timeout_seconds: float = 10.0) -> None:
+    def __init__(
+        self,
+        ttl_seconds: int = 3600,
+        timeout_seconds: float = 10.0,
+        fail_closed: bool = True,
+    ) -> None:
         self._ttl_seconds = ttl_seconds
         self._timeout_seconds = timeout_seconds
+        # Fail-closed (default): transient robots.txt errors deny crawling
+        # for the cache TTL instead of optimistically allowing it.
+        self._fail_closed = fail_closed
         self._cache: Dict[str, _CachedRobots] = {}
         self._locks: Dict[str, asyncio.Lock] = {}
 
@@ -92,20 +100,29 @@ class RobotsChecker:
         except UnsafeURLError:
             raise
         except Exception:
-            # Transient error fetching robots.txt: treat as allow-all for this TTL window
+            # Transient error fetching robots.txt. Fail-closed by default:
+            # deny crawling and cache that denial for the full TTL so a
+            # struggling origin is not hammered / scraped optimistically.
+            if self._fail_closed:
+                return self._disallow_all(expires_at)
             return _CachedRobots(parser=None, allow_all=True, expires_at=time.monotonic() + 60)
         finally:
             if owns_client:
                 await client.aclose()
 
-        if response is None or response.status_code >= 500 or response.status_code in {401, 403}:
-            # RFC 9309: 4xx (except 429) allows; conservative on 401/403/5xx? Wait:
-            # 404/410 -> allow all; 401/403/5xx -> disallow or fail safe?
-            # Standard crawler behavior: 404 means no robots.txt (allow). 401/403/5xx disallows crawl.
-            if response is not None and response.status_code in {401, 403}:
-                rp = RobotFileParser()
-                rp.parse(["User-agent: *", "Disallow: /"])
-                return _CachedRobots(parser=rp, allow_all=False, expires_at=expires_at)
+        if response is None:
+            # E.g. redirect loop with no final response: treat like a
+            # transient failure rather than assuming permission.
+            if self._fail_closed:
+                return self._disallow_all(expires_at)
+            return _CachedRobots(parser=None, allow_all=True, expires_at=time.monotonic() + 60)
+
+        if response.status_code in {401, 403} or response.status_code >= 500 or response.status_code == 429:
+            # RFC 9309: 401/403/5xx (and 429 rate-limiting) disallow crawl.
+            if self._fail_closed:
+                return self._disallow_all(expires_at)
+            if response.status_code in {401, 403}:
+                return self._disallow_all(expires_at)
             return _CachedRobots(parser=None, allow_all=True, expires_at=time.monotonic() + 60)
 
         if response.status_code == 404 or response.status_code == 410:
@@ -116,7 +133,19 @@ class RobotsChecker:
             rp.parse(response.text.splitlines())
             return _CachedRobots(parser=rp, allow_all=False, expires_at=expires_at)
 
+        # Other 4xx: RFC 9309 says crawlers may assume no restrictions.
+        # Anything else unexpected fails closed when enabled.
+        if self._fail_closed and response.status_code >= 400:
+            return self._disallow_all(expires_at)
+        if self._fail_closed and not (200 <= response.status_code < 300):
+            return self._disallow_all(expires_at)
         return _CachedRobots(parser=None, allow_all=True, expires_at=expires_at)
+
+    @staticmethod
+    def _disallow_all(expires_at: float) -> _CachedRobots:
+        rp = RobotFileParser()
+        rp.parse(["User-agent: *", "Disallow: /"])
+        return _CachedRobots(parser=rp, allow_all=False, expires_at=expires_at)
 
     async def _safe_get_robots(
         self,

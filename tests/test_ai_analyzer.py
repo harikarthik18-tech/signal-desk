@@ -312,8 +312,10 @@ def test_invalid_ai_json_retries_twice_then_saves_unanalyzed(
             )
 
     insight = asyncio.run(run())
-    # 1 initial + 2 stricter-prompt retries = 3 calls
-    assert calls["count"] == 3
+    # Per model: 1 initial + 2 stricter-prompt retries = 3 calls.
+    # Invalid JSON on primary now falls through to the secondary model
+    # (same retry logic) before saving as unanalyzed: 3 + 3 = 6 calls.
+    assert calls["count"] == 6
     assert insight.analysis_status == "unanalyzed"
     assert insight.is_verified is False
 

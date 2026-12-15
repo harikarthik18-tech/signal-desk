@@ -1,4 +1,5 @@
 from celery import Celery
+from celery.schedules import crontab
 from kombu import Queue
 
 from app.core.config import get_settings
@@ -32,6 +33,12 @@ def create_celery_app() -> Celery:
             "app.workers.tasks.dead_letter_sink": {"queue": settings.dlq_queue_name},
         },
         broker_connection_retry_on_startup=False,
+        beat_schedule={
+            "archive-old-snapshots-weekly": {
+                "task": "app.workers.tasks.archive_old_snapshots_task",
+                "schedule": crontab(day_of_week="mon", hour=3, minute=0),
+            },
+        },
     )
     return app
 

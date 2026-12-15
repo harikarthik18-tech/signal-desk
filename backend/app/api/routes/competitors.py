@@ -22,9 +22,41 @@ from app.schemas.tracked_page import (
     TrackedPageUpdate,
 )
 from app.services.cache import cache_client, invalidate_user_cache
+from app.services.url_guard import UnsafeURLError, validate_public_url_sync
 
 router = APIRouter(tags=["competitors"])
 logger = get_logger(__name__)
+
+
+def _validate_url_for_creation(url: str) -> None:
+    """SSRF guard at creation time: reject private/metadata/etc. URLs.
+
+    Deterministically unsafe URLs (bad scheme, embedded credentials,
+    blocked hostnames such as localhost/metadata, and hostnames/IPs
+    resolving to non-public addresses) are rejected with 422 before
+    anything is persisted. A hostname that simply does not resolve yet
+    is *not* rejected here: it cannot be proven unsafe, and the
+    collector re-validates with ``validate_public_url`` at fetch time,
+    so an unresolvable-at-creation host is still blocked before any
+    request is made if it later resolves privately.
+    """
+    try:
+        validate_public_url_sync(url)
+    except UnsafeURLError as exc:
+        message = str(exc)
+        if message.startswith("Could not resolve hostname") or message.startswith(
+            "No IP addresses resolved"
+        ):
+            logger.warning(
+                "Tracked page URL hostname not resolvable at creation; "
+                "deferring SSRF resolution check to collection time",
+                extra={"url": url, "error": message},
+            )
+            return
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=message,
+        ) from exc
 
 
 def _get_user_competitor(
@@ -188,6 +220,7 @@ def add_tracked_page(
 ) -> TrackedPageResponse:
     """Add a tracked URL to a competitor owned by the authenticated user."""
     _get_user_competitor(db, current_user.id, competitor_id)
+    _validate_url_for_creation(str(payload.url))
     page = TrackedPage(
         user_id=current_user.id,
         competitor_id=competitor_id,
@@ -259,6 +292,7 @@ def update_tracked_page(
     updates = payload.model_dump(exclude_unset=True)
 
     if "url" in updates and updates["url"] is not None:
+        _validate_url_for_creation(str(updates["url"]))
         page.url = str(updates["url"])
     if "page_type" in updates and updates["page_type"] is not None:
         page.page_type = updates["page_type"]

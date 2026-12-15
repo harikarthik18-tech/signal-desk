@@ -9,6 +9,7 @@ import {
   Link2,
   Play,
   RefreshCw,
+  RotateCcw,
   Search,
   Star,
   TrendingUp,
@@ -23,7 +24,13 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { extractErrorMessage, fetchDashboard, scanNowAll } from "../api/client";
+import {
+  extractErrorMessage,
+  fetchDashboard,
+  listDeadLetterJobs,
+  requeueDeadLetterJob,
+  scanNowAll,
+} from "../api/client";
 import { ErrorBanner, LoadingState } from "../components/StateViews";
 
 const cardClass =
@@ -69,6 +76,36 @@ export function DashboardPage({ onNavigate }) {
   const [scanning, setScanning] = useState(false);
   const [scanNotice, setScanNotice] = useState("");
   const [rangeDays, setRangeDays] = useState(14);
+  const [dlqJobs, setDlqJobs] = useState([]);
+  const [requeueingId, setRequeueingId] = useState(null);
+
+  const loadDlq = useCallback(async () => {
+    try {
+      if (typeof listDeadLetterJobs !== "function") return;
+      const res = await listDeadLetterJobs();
+      setDlqJobs(Array.isArray(res) ? res : []);
+    } catch {
+      setDlqJobs([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDlq();
+  }, [loadDlq]);
+
+  const handleRequeue = async (job) => {
+    setRequeueingId(job.id);
+    setError("");
+    try {
+      await requeueDeadLetterJob(job.id);
+      setScanNotice("Dead-lettered job requeued for another scan attempt.");
+      await Promise.all([loadDlq(), loadDashboard()]);
+    } catch (err) {
+      setError(extractErrorMessage(err, "Unable to requeue dead-lettered job."));
+    } finally {
+      setRequeueingId(null);
+    }
+  };
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -503,6 +540,41 @@ export function DashboardPage({ onNavigate }) {
           </div>
         )}
       </section>
+
+      {/* Dead-letter queue (only shown when failures need attention) */}
+      {dlqJobs.length > 0 && (
+        <section className={`${cardClass} p-5 sm:p-6`}>
+          <h2 className="font-display-serif text-xl font-bold text-[#5c1126]">
+            Failed Scans (Dead-Letter Queue)
+          </h2>
+          <p className="mt-1 text-sm text-[#6b5844]">
+            These scans failed after all retries. Requeue to try again.
+          </p>
+          <ul className="mt-4 divide-y divide-[#f3e8d8]">
+            {dlqJobs.map((job) => (
+              <li key={job.id} className="flex flex-wrap items-center gap-3 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-[#3d2c1c]">
+                    {job.task_name} · page #{job.tracked_page_id ?? "—"}
+                  </p>
+                  <p className="mt-0.5 line-clamp-2 text-xs text-[#6b5844]">
+                    {job.error_message} · failed {formatWhen(job.failed_at)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={requeueingId === job.id}
+                  onClick={() => handleRequeue(job)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#67132b] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#7d1a36] disabled:opacity-50"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  {requeueingId === job.id ? "Requeueing..." : "Requeue"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

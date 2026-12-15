@@ -4,6 +4,7 @@ from app.models.dead_letter_job import DeadLetterJob
 from app.models.insight import Insight
 from app.models.report import Report
 from app.models.review import Review
+from app.models.review_event import ReviewEvent
 from app.models.snapshot import Snapshot
 from app.models.tracked_page import TrackedPage
 from app.models.user import User
@@ -16,6 +17,7 @@ __all__ = [
     "Change",
     "Insight",
     "Review",
+    "ReviewEvent",
     "Report",
     "DeadLetterJob",
 ]

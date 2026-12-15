@@ -24,5 +24,12 @@
   - `infra/scripts/backup.sh`, `infra/scripts/restore.sh`, and `infra/RUNBOOK.md` (with replica-promotion steps).
 - Verified **54 passed** in backend pytest (including Redis-down DB fallback, S3 snapshot archival & stateless PDF download, YAML/bash validation, and backup/restore roundtrip), **3 passed** in frontend Vitest, and clean `vite build`.
 
+## Post-Phase Hardening (architecture audit fixes)
+- AI tier: per-model circuit breakers (registry keyed by purpose/URL/model, env-configured thresholds), invalid-JSON now falls through to the secondary model before "unanalyzed", Redis-backed global Ollama concurrency slots with asyncio fallback, Ollama latency/breaker Prometheus metrics.
+- Jobs: DLQ replay endpoint + dashboard requeue UI, Redis single-instance scheduler lock, weekly Celery-beat snapshot archival to object storage.
+- Security: SSRF validation at tracked-page creation (unresolvable hosts deferred to collection-time checks), robots.txt fail-closed, immutable `review_events` audit history (model + migration 0004 + events endpoint), JWT refresh endpoint.
+- Infra: Playwright Chromium installed in backend image, migration entrypoint (api-1 only), PgBouncer ini mounted + 6432 healthcheck, Ollama auto-pull + healthchecks, nginx API/auth rate limits + CSP/Referrer/Permissions headers, Alertmanager + Grafana dashboard provisioning, Redis AOF + optional password, offsite backup upload in `backup.sh`, replica-promotion script, CI now runs frontend tests/build + Docker image builds.
+- Verified: 54 backend pytest + 4 frontend Vitest passing, `vite build` clean, prod compose renders/validates (live container run still pending a Docker host).
+
 ## Environment Note
 - `docker` is not installed on this host, so container startup (`docker-compose.prod.yml`) was validated via YAML schema/service checks rather than live Docker container execution on this machine; backup/restore roundtrip, Redis fallback, S3 archival, and `/metrics` were executed and verified locally.

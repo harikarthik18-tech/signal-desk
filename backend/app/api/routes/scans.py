@@ -17,6 +17,11 @@ from app.schemas.scans import (
     PageScanItem,
     ScanDispatchResponse,
 )
+from app.workers.dlq import (
+    RequeueDuplicateError,
+    RequeueNotFoundError,
+    requeue_dead_letter_job,
+)
 from app.workers.tasks import enqueue_page_scan
 
 router = APIRouter(tags=["scans"])
@@ -171,6 +176,47 @@ def get_change(
             detail="Change not found.",
         )
     return ChangeResponse.model_validate(change)
+
+
+@router.post(
+    "/api/scans/dlq/{job_id}/requeue",
+    response_model=PageScanItem,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def requeue_dead_letter(
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> PageScanItem:
+    """Remove a dead-lettered job owned by the user and re-enqueue its scan.
+
+    ``job_id`` may be the DLQ row id or the original Celery task_id.
+    Cross-user, unknown, and already-requeued jobs return 404.
+    """
+    try:
+        res = requeue_dead_letter_job(db, user_id=current_user.id, job_id=job_id)
+    except RequeueNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc) or "Dead-letter job not found.",
+        ) from exc
+    except RequeueDuplicateError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc) or "A scan for this page is already in progress.",
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Unable to requeue scan on job queue: {exc}",
+        ) from exc
+    return PageScanItem(
+        page_id=res.page_id,
+        queued=res.queued,
+        duplicate_skipped=res.duplicate_skipped,
+        task_id=res.task_id,
+        reason=res.reason,
+    )
 
 
 @router.get("/api/scans/dlq", response_model=List[DeadLetterJobResponse])

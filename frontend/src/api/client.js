@@ -150,6 +150,16 @@ export async function downloadReportPdf(reportId, fallbackFilename = "signaldesk
   window.URL.revokeObjectURL(blobUrl);
 }
 
+export async function listDeadLetterJobs() {
+  const { data } = await api.get("/api/scans/dlq");
+  return data;
+}
+
+export async function requeueDeadLetterJob(jobId) {
+  const { data } = await api.post(`/api/scans/dlq/${jobId}/requeue`);
+  return data;
+}
+
 export async function askResearchChat(question) {
   const { data } = await api.post("/api/chat", { question });
   return data;

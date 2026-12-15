@@ -12,6 +12,7 @@ from app.models.change import Change
 from app.models.competitor import Competitor
 from app.models.insight import Insight
 from app.models.review import Review
+from app.models.review_event import ReviewEvent
 from app.models.tracked_page import TrackedPage
 from app.models.user import User
 from app.schemas.reviews import ReviewDecisionRequest, ReviewQueueItemResponse
@@ -124,6 +125,19 @@ def decide_review(
     review.reviewed_at = datetime.now(timezone.utc)
 
     change.status = payload.decision
+
+    # Immutable audit history: append (never mutate) one event per decision.
+    db.add(
+        ReviewEvent(
+            review_id=review.id,
+            insight_id=insight.id,
+            user_id=current_user.id,
+            actor_id=current_user.id,
+            decision=review.decision,
+            edited_summary=review.edited_summary,
+            notes=review.notes,
+        )
+    )
     db.commit()
     db.refresh(review)
     db.refresh(change)
@@ -138,3 +152,70 @@ def decide_review(
         },
     )
     return _to_review_item(review, insight, change, page, competitor)
+
+
+def _event_to_dict(event: ReviewEvent) -> dict:
+    return {
+        "id": event.id,
+        "review_id": event.review_id,
+        "insight_id": event.insight_id,
+        "user_id": event.user_id,
+        "actor_id": event.actor_id,
+        "reviewer_id": event.actor_id,
+        "decision": event.decision,
+        "edited_summary": event.edited_summary,
+        "notes": event.notes,
+        "created_at": event.created_at.isoformat() if event.created_at else None,
+    }
+
+
+@router.get("/api/reviews/{insight_id}/events")
+@router.get("/api/reviews/{insight_id}/history")
+def list_review_events(
+    insight_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_read_db),
+) -> List[dict]:
+    """List the immutable decision history for a review/insight owned by the user.
+
+    The path id is the insight id (matching the ``decide`` endpoint);
+    if no such insight exists for the user it is also accepted as a
+    review id so callers holding only a ``review_id`` can list events.
+    """
+    review = db.scalar(
+        select(Review).where(
+            Review.insight_id == insight_id,
+            Review.user_id == current_user.id,
+        )
+    )
+    if review is not None:
+        stmt = (
+            select(ReviewEvent)
+            .where(
+                ReviewEvent.review_id == review.id,
+                ReviewEvent.user_id == current_user.id,
+            )
+            .order_by(ReviewEvent.created_at.asc(), ReviewEvent.id.asc())
+        )
+    else:
+        review_by_id = db.scalar(
+            select(Review).where(
+                Review.id == insight_id,
+                Review.user_id == current_user.id,
+            )
+        )
+        if review_by_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Review item not found.",
+            )
+        stmt = (
+            select(ReviewEvent)
+            .where(
+                ReviewEvent.review_id == review_by_id.id,
+                ReviewEvent.user_id == current_user.id,
+            )
+            .order_by(ReviewEvent.created_at.asc(), ReviewEvent.id.asc())
+        )
+    events = db.scalars(stmt).all()
+    return [_event_to_dict(event) for event in events]

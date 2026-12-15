@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     fetch_max_redirects: int = 5
     fetch_max_bytes: int = 5 * 1024 * 1024
     robots_cache_ttl_seconds: int = 3600
+    robots_fail_closed: bool = True
     playwright_fallback_enabled: bool = True
     playwright_timeout_ms: int = 15000
 
@@ -100,6 +101,23 @@ class Settings(BaseSettings):
         if isinstance(value, list):
             return [str(item) for item in value]
         return []
+
+    @field_validator("ollama_cb_failure_threshold")
+    @classmethod
+    def validate_cb_failure_threshold(cls, value: int) -> int:
+        return max(1, int(value))
+
+    @field_validator("ollama_cb_recovery_seconds")
+    @classmethod
+    def validate_cb_recovery_seconds(cls, value: float) -> float:
+        return max(0.0, float(value))
+
+    def circuit_breaker_kwargs(self) -> dict:
+        """Kwargs wiring OLLAMA_CB_* env settings into circuit breakers."""
+        return {
+            "failure_threshold": self.ollama_cb_failure_threshold,
+            "recovery_timeout_seconds": self.ollama_cb_recovery_seconds,
+        }
 
     @field_validator("jwt_secret_key")
     @classmethod
