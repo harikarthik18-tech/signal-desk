@@ -1,14 +1,18 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   ArrowRight,
-  Building2,
-  CheckCircle2,
+  Bell,
+  CalendarDays,
   ExternalLink,
-  Globe,
+  Link2,
   Play,
   RefreshCw,
-  ShieldAlert,
+  Search,
+  Star,
+  TrendingUp,
+  Trophy,
 } from "lucide-react";
 import {
   Area,
@@ -20,7 +24,43 @@ import {
   YAxis,
 } from "recharts";
 import { extractErrorMessage, fetchDashboard, scanNowAll } from "../api/client";
-import { EmptyState, ErrorBanner, LoadingState } from "../components/StateViews";
+import { ErrorBanner, LoadingState } from "../components/StateViews";
+
+const cardClass =
+  "rounded-2xl border border-[#ecdcc8] bg-white/85 shadow-sm backdrop-blur-sm";
+
+const CATEGORY_LABELS = {
+  pricing: "Price Change",
+  content: "Content Update",
+  feature: "New Feature",
+  features: "New Section",
+  product: "Product Update",
+  docs: "Docs Update",
+  blog: "Content Update",
+};
+
+const DECISION_STYLES = {
+  pending: "bg-amber-100 text-amber-800",
+  approved: "bg-emerald-100 text-emerald-800",
+  edited: "bg-sky-100 text-sky-800",
+  rejected: "bg-rose-100 text-rose-800",
+};
+
+function formatWhen(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).replace(",", " •");
+}
+
+function shortUrl(url) {
+  return String(url || "").replace(/^https?:\/\//, "").replace(/\/$/, "");
+}
 
 export function DashboardPage({ onNavigate }) {
   const [data, setData] = useState(null);
@@ -28,6 +68,7 @@ export function DashboardPage({ onNavigate }) {
   const [error, setError] = useState("");
   const [scanning, setScanning] = useState(false);
   const [scanNotice, setScanNotice] = useState("");
+  const [rangeDays, setRangeDays] = useState(14);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -77,35 +118,84 @@ export function DashboardPage({ onNavigate }) {
   };
   const recentChanges = data?.recent_changes || [];
   const warnings = data?.warnings || [];
-  const activity = data?.activity || [];
+  const activity = (data?.activity || []).slice(-rangeDays);
   const hasActivity = activity.some((p) => p.changes > 0 || p.snapshots > 0);
+
+  const stats = [
+    {
+      label: "Competitors",
+      value: counts.competitors_count,
+      sub: "tracked in your workspace",
+      icon: Trophy,
+      tab: "competitors",
+    },
+    {
+      label: "Tracked URLs",
+      value: counts.tracked_pages_count,
+      sub: "public pages monitored",
+      icon: Link2,
+      tab: "competitors",
+    },
+    {
+      label: "Pending Reviews",
+      value: counts.pending_reviews_count,
+      sub: "awaiting your review",
+      icon: Star,
+      tab: "reviews",
+    },
+    {
+      label: "Approved Findings",
+      value: counts.approved_count,
+      sub: "findings approved",
+      icon: Bell,
+      tab: "reports",
+    },
+  ];
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Header */}
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-xl font-bold text-white sm:text-2xl">Dashboard</h1>
-          <p className="text-sm text-slate-400">
-            Monitor tracked pages, detected changes, and collection health.
+          <h1 className="font-display-serif text-3xl font-bold tracking-tight text-[#5c1126] sm:text-4xl">
+            Dashboard
+          </h1>
+          <p className="mt-2 text-[15px] text-[#6b5844]">
+            Monitor tracked pages, detect changes, and collect insights.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="inline-flex items-center gap-2 rounded-full border border-[#ddc9ae] bg-white/85 px-4 py-2.5 text-sm font-semibold text-[#3d2c1c] shadow-sm">
+            <CalendarDays className="h-4 w-4 text-[#67132b]" />
+            <span className="sr-only">Activity range</span>
+            <select
+              aria-label="Activity range"
+              value={rangeDays}
+              onChange={(e) => setRangeDays(Number(e.target.value))}
+              className="bg-transparent font-semibold text-[#3d2c1c] focus:outline-none"
+            >
+              <option value={7}>Last 7 Days</option>
+              <option value={14}>Last 14 Days</option>
+              <option value={30}>Last 30 Days</option>
+            </select>
+          </label>
           <button
             type="button"
             onClick={loadDashboard}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+            aria-label="Refresh dashboard"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#ddc9ae] bg-white/85 px-4 py-2.5 text-sm font-semibold text-[#3d2c1c] shadow-sm transition hover:border-[#67132b] disabled:opacity-50"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </button>
           <button
             type="button"
             onClick={handleScanNow}
             disabled={scanning || counts.tracked_pages_count === 0}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-full bg-[#67132b] px-6 py-2.5 text-sm font-bold text-white shadow-lg shadow-[#67132b]/25 transition hover:bg-[#7d1a36] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Play className="h-3.5 w-3.5" />
+            <Play className="h-4 w-4" />
             {scanning ? "Scanning..." : "Scan Now"}
           </button>
         </div>
@@ -114,103 +204,103 @@ export function DashboardPage({ onNavigate }) {
       <ErrorBanner message={error} onRetry={loadDashboard} />
 
       {scanNotice && (
-        <div className="rounded-xl border border-indigo-500/40 bg-indigo-950/50 px-4 py-3 text-sm text-indigo-200">
+        <div className="rounded-2xl border border-[#67132b]/20 bg-[#67132b]/5 px-4 py-3 text-sm font-medium text-[#67132b]">
           {scanNotice}
         </div>
       )}
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Competitors</span>
-            <Building2 className="h-4 w-4 text-indigo-400" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-white">
-            {counts.competitors_count}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Tracked URLs</span>
-            <Globe className="h-4 w-4 text-sky-400" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-white">
-            {counts.tracked_pages_count}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Pending Reviews</span>
-            <AlertTriangle className="h-4 w-4 text-amber-400" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-white">
-            {counts.pending_reviews_count}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Approved Findings</span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-white">
-            {counts.approved_count}
-          </div>
-        </div>
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        {stats.map((stat) => {
+          const Icon = stat.icon;
+          return (
+            <div key={stat.label} className={`${cardClass} relative p-4`}>
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f9e8e4] text-[#67132b]">
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate text-[13px] font-medium text-[#3d2c1c]">{stat.label}</div>
+                  <div className="font-display-serif mt-1 text-3xl font-bold leading-none text-[#5c1126]">
+                    {stat.value}
+                  </div>
+                  <div className="mt-2 flex items-center gap-1 text-xs font-medium text-emerald-700">
+                    <TrendingUp className="h-3.5 w-3.5" />
+                    {stat.sub}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label={`Open ${stat.label}`}
+                onClick={() => onNavigate(stat.tab)}
+                className="absolute bottom-4 right-4 flex h-7 w-7 items-center justify-center rounded-full bg-[#f9e8e4] text-[#67132b] transition hover:bg-[#67132b] hover:text-white"
+              >
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          );
+        })}
       </div>
 
       {/* Activity Chart & Warnings */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5 lg:col-span-2">
-          <div className="mb-4 flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-semibold text-white">
-                14-Day Monitoring Activity
-              </h2>
-              <p className="text-xs text-slate-400">
-                Snapshots collected and meaningful changes detected
-              </p>
+        <section className={`${cardClass} p-5 sm:p-6 lg:col-span-2`}>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-display-serif flex items-center gap-2.5 text-xl font-bold text-[#5c1126]">
+              <Activity className="h-5 w-5" />
+              {rangeDays}-Day Monitoring Activity
+            </h2>
+            <div className="flex items-center gap-5 text-xs font-medium text-[#6b5844]">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-[#67132b]" /> Snapshots
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-[#e8a0b4]" /> Changes Detected
+              </span>
             </div>
           </div>
 
           {!hasActivity ? (
-            <EmptyState
-              title="No monitoring activity yet"
-              description="Add a competitor URL and run a scan to populate your activity timeline."
-              action={
-                <button
-                  type="button"
-                  onClick={() => onNavigate("competitors")}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
-                >
-                  Manage Competitors
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              }
-            />
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#ddc9ae] bg-[#fdf8f0] p-10 text-center">
+              <Activity className="h-8 w-8 text-[#c9a98c]" />
+              <h3 className="mt-3 text-base font-bold text-[#3d2c1c]">No monitoring activity yet</h3>
+              <p className="mt-1 max-w-md text-sm text-[#6b5844]">
+                Add a competitor URL and run a scan to populate your activity timeline.
+              </p>
+              <button
+                type="button"
+                onClick={() => onNavigate("competitors")}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#67132b] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#7d1a36]"
+              >
+                Manage Competitors
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
           ) : (
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={activity}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                <AreaChart data={activity} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e8dcc8" vertical={false} />
                   <XAxis
                     dataKey="date"
-                    tick={{ fill: "#94a3b8", fontSize: 11 }}
+                    tick={{ fill: "#8a6f52", fontSize: 11 }}
                     tickFormatter={(val) => val.slice(5)}
+                    axisLine={false}
+                    tickLine={false}
                   />
                   <YAxis
                     allowDecimals={false}
-                    tick={{ fill: "#94a3b8", fontSize: 11 }}
+                    tick={{ fill: "#8a6f52", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: "#0f172a",
-                      borderColor: "#334155",
-                      borderRadius: "0.5rem",
-                      color: "#f8fafc",
+                      backgroundColor: "#fffaf2",
+                      borderColor: "#ddc9ae",
+                      borderRadius: "0.75rem",
+                      color: "#241a12",
                       fontSize: "12px",
                     }}
                   />
@@ -218,17 +308,21 @@ export function DashboardPage({ onNavigate }) {
                     type="monotone"
                     dataKey="snapshots"
                     name="Snapshots"
-                    stroke="#38bdf8"
-                    fill="#38bdf8"
-                    fillOpacity={0.18}
+                    stroke="#67132b"
+                    strokeWidth={2.5}
+                    fill="#67132b"
+                    fillOpacity={0.10}
+                    dot={{ r: 3, fill: "#67132b" }}
                   />
                   <Area
                     type="monotone"
                     dataKey="changes"
-                    name="Changes"
-                    stroke="#818cf8"
-                    fill="#818cf8"
-                    fillOpacity={0.28}
+                    name="Changes Detected"
+                    stroke="#e8a0b4"
+                    strokeWidth={2.5}
+                    fill="#e8a0b4"
+                    fillOpacity={0.18}
+                    dot={{ r: 3, fill: "#e8a0b4" }}
                   />
                 </AreaChart>
               </ResponsiveContainer>
@@ -236,119 +330,176 @@ export function DashboardPage({ onNavigate }) {
           )}
         </section>
 
-        <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-white">
-              Collection Warnings
-            </h2>
-            <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-300">
-              {warnings.length}
-            </span>
-          </div>
-
-          {warnings.length === 0 ? (
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4 text-xs text-slate-400">
-              All monitored pages are healthy with no active fetch warnings.
+        <div className="space-y-6">
+          <section className={`${cardClass} p-5 sm:p-6`}>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="font-display-serif flex items-center gap-2 text-xl font-bold text-[#5c1126]">
+                <AlertTriangle className="h-5 w-5" />
+                Collection Warnings
+              </h2>
+              <button
+                type="button"
+                onClick={() => onNavigate("competitors")}
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#67132b] hover:underline"
+              >
+                View All <ArrowRight className="h-3.5 w-3.5" />
+              </button>
             </div>
-          ) : (
-            <ul className="space-y-2.5">
-              {warnings.map((w) => (
-                <li
-                  key={w.page_id}
-                  className="rounded-lg border border-amber-500/30 bg-amber-950/30 p-3 text-xs"
-                >
-                  <div className="flex items-center gap-1.5 font-semibold text-amber-200">
-                    <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                    <span>{w.competitor_name}</span>
-                    <span className="ml-auto rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] uppercase text-amber-300">
-                      {w.last_status}
-                    </span>
-                  </div>
-                  <div className="mt-1 truncate text-slate-300">{w.url}</div>
-                  {w.last_warning && (
-                    <p className="mt-1 text-amber-100/80">{w.last_warning}</p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+
+            <div className="flex items-center gap-4 rounded-2xl bg-[#f9e8e4] px-5 py-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#67132b] text-xl font-bold text-white">
+                !
+              </div>
+              <div>
+                <div className="font-display-serif text-3xl font-bold leading-none text-[#5c1126]">
+                  {counts.warnings_count}
+                </div>
+                <div className="mt-1 text-xs font-medium text-[#6b5844]">Active Warnings</div>
+              </div>
+            </div>
+
+            {warnings.length === 0 ? (
+              <p className="mt-4 text-sm text-[#6b5844]">
+                All monitored pages are healthy with no active fetch warnings.
+              </p>
+            ) : (
+              <ul className="mt-4 space-y-3">
+                {warnings.map((w) => (
+                  <li key={w.page_id} className="text-sm">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+                      <span className="truncate font-semibold text-[#3d2c1c]">
+                        {w.competitor_name}
+                      </span>
+                      <span className="ml-auto shrink-0 text-xs text-[#9b8a76]">
+                        {formatWhen(w.last_checked_at)}
+                      </span>
+                    </div>
+                    <p className="ml-6 mt-0.5 truncate text-xs text-[#6b5844]" title={w.url}>
+                      {shortUrl(w.url)}
+                    </p>
+                    {w.last_warning && (
+                      <p className="ml-6 mt-0.5 text-xs text-[#8a5a3c]">{w.last_warning}</p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {/* Promo card */}
+          <section className={`${cardClass} flex items-center gap-5 p-5 sm:p-6`}>
+            <div className="hidden h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-[#f9e8e4] text-[#67132b] sm:flex">
+              <Search className="h-9 w-9" />
+            </div>
+            <div>
+              <h3 className="font-display-serif text-lg font-bold leading-snug text-[#5c1126]">
+                Stay Ahead with Real-Time Insights
+              </h3>
+              <p className="mt-1 text-sm text-[#6b5844]">
+                Track changes, monitor competitors, and make data-driven decisions.
+              </p>
+              <button
+                type="button"
+                onClick={() => onNavigate("reports")}
+                className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#67132b] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#7d1a36]"
+              >
+                Explore Reports
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </section>
+        </div>
       </div>
 
       {/* Recent Changes */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5">
+      <section className={`${cardClass} p-5 sm:p-6`}>
         <div className="mb-4 flex items-center justify-between">
           <div>
-            <h2 className="text-sm font-semibold text-white">Recent Changes</h2>
-            <p className="text-xs text-slate-400">
-              Latest competitor page updates awaiting or passing review
+            <h2 className="font-display-serif text-xl font-bold text-[#5c1126]">
+              Recent Changes
+            </h2>
+            <p className="mt-0.5 text-sm text-[#6b5844]">
+              Latest competitor page updates awaiting review
             </p>
           </div>
           {recentChanges.length > 0 && (
             <button
               type="button"
               onClick={() => onNavigate("reviews")}
-              className="inline-flex items-center gap-1 text-xs font-medium text-indigo-400 hover:text-indigo-300"
+              className="inline-flex items-center gap-1 text-sm font-bold text-[#67132b] hover:underline"
             >
-              Open Review Queue
-              <ArrowRight className="h-3.5 w-3.5" />
+              View All <ArrowRight className="h-4 w-4" />
             </button>
           )}
         </div>
 
         {recentChanges.length === 0 ? (
-          <EmptyState
-            title="No changes detected yet"
-            description="Once a tracked page changes between scans, findings will appear here and in the Review Queue."
-          />
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#ddc9ae] bg-[#fdf8f0] p-10 text-center">
+            <Activity className="h-8 w-8 text-[#c9a98c]" />
+            <h3 className="mt-3 text-base font-bold text-[#3d2c1c]">No changes detected yet</h3>
+            <p className="mt-1 max-w-md text-sm text-[#6b5844]">
+              Once a tracked page changes between scans, findings will appear here and in the
+              Review Queue.
+            </p>
+          </div>
         ) : (
-          <div className="divide-y divide-slate-800">
-            {recentChanges.map((item) => (
-              <div
-                key={item.change_id}
-                className="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-white">
-                      {item.competitor_name}
-                    </span>
-                    {item.importance && (
-                      <span className="rounded bg-indigo-500/20 px-2 py-0.5 text-[11px] font-medium uppercase text-indigo-300">
-                        {item.importance}
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-[#ecdcc8] text-xs font-bold uppercase tracking-wide text-[#8a6f52]">
+                  <th className="pb-3 pr-4 font-bold">Page</th>
+                  <th className="pb-3 pr-4 font-bold">Change Type</th>
+                  <th className="pb-3 pr-4 font-bold">Detected At</th>
+                  <th className="pb-3 font-bold">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recentChanges.map((item) => (
+                  <tr key={item.change_id} className="border-b border-[#f3e8d8] last:border-0">
+                    <td className="max-w-xs py-3.5 pr-4">
+                      <a
+                        href={item.source_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 font-semibold text-[#3d2c1c] hover:text-[#67132b]"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#67132b]" />
+                        <span className="truncate">{shortUrl(item.source_url)}</span>
+                      </a>
+                      <p className="mt-1 line-clamp-2 text-xs text-[#6b5844]">
+                        {item.summary || "AI summary unavailable"}
+                      </p>
+                      <p className="mt-0.5 text-xs font-medium text-[#9b8a76]">
+                        {item.competitor_name}
+                        {item.importance ? ` · ${item.importance}` : ""}
+                        {" · "}
+                        {item.is_verified ? "Verified quote" : "Unverified"}
+                      </p>
+                    </td>
+                    <td className="py-3.5 pr-4">
+                      <span className="rounded-full bg-[#f9e8e4] px-3 py-1 text-xs font-bold text-[#67132b]">
+                        {CATEGORY_LABELS[String(item.category || "").toLowerCase()] ||
+                          item.category ||
+                          "Content Update"}
                       </span>
-                    )}
-                    <span
-                      className={`rounded px-2 py-0.5 text-[11px] font-medium ${
-                        item.is_verified
-                          ? "bg-emerald-500/20 text-emerald-300"
-                          : "bg-amber-500/20 text-amber-300"
-                      }`}
-                    >
-                      {item.is_verified ? "Verified quote" : "Unverified"}
-                    </span>
-                    <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] capitalize text-slate-300">
-                      {item.decision}
-                    </span>
-                  </div>
-                  <p className="text-sm text-slate-300">
-                    {item.summary || "AI summary unavailable"}
-                  </p>
-                  <a
-                    href={item.source_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-indigo-300"
-                  >
-                    <span className="truncate">{item.source_url}</span>
-                    <ExternalLink className="h-3 w-3 shrink-0" />
-                  </a>
-                </div>
-                <div className="shrink-0 text-xs text-slate-500">
-                  {new Date(item.detected_at).toLocaleString()}
-                </div>
-              </div>
-            ))}
+                    </td>
+                    <td className="whitespace-nowrap py-3.5 pr-4 text-[#6b5844]">
+                      {formatWhen(item.detected_at)}
+                    </td>
+                    <td className="py-3.5">
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-bold capitalize ${
+                          DECISION_STYLES[item.decision] || "bg-stone-200 text-stone-700"
+                        }`}
+                      >
+                        {item.decision}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </section>

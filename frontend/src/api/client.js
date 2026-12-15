@@ -14,7 +14,9 @@ export function setUnauthorizedHandler(handler) {
 }
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+  // Remember-me sessions live in sessionStorage; persistent ones in localStorage.
+  const token =
+    sessionStorage.getItem(TOKEN_STORAGE_KEY) || localStorage.getItem(TOKEN_STORAGE_KEY);
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }

@@ -1,21 +1,25 @@
 import React, { useState } from "react";
 import {
-  Activity,
-  Building2,
-  CheckSquare,
+  Bell,
+  ChartColumn,
   FileText,
+  Home,
   LogOut,
   Menu,
   MessageSquare,
-  Radar,
+  Search,
+  Sparkles,
+  Star,
+  TrendingUp,
+  Trophy,
   X,
 } from "lucide-react";
 
 const NAV_ITEMS = [
-  { id: "dashboard", label: "Dashboard", icon: Activity },
-  { id: "competitors", label: "Competitors", icon: Building2 },
-  { id: "reviews", label: "Review Queue", icon: CheckSquare },
-  { id: "reports", label: "Reports", icon: FileText },
+  { id: "dashboard", label: "Dashboard", icon: Home },
+  { id: "competitors", label: "Competitors", icon: Trophy },
+  { id: "reviews", label: "Review Queue", icon: Star },
+  { id: "reports", label: "Reports", icon: ChartColumn },
   { id: "chat", label: "Research Chat", icon: MessageSquare },
 ];
 
@@ -34,22 +38,21 @@ export function Layout({
     setMobileOpen(false);
   };
 
+  const displayName = user?.full_name || user?.email || "User";
+  const avatarInitial = displayName.charAt(0).toUpperCase();
+
   const navContent = (
     <div className="flex h-full flex-col justify-between">
       <div>
-        <div className="flex items-center gap-2.5 border-b border-slate-800 px-5 py-4">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-white">
-            <Radar className="h-5 w-5" />
+        <div className="flex flex-col items-center border-b border-[#ecdcc8] px-5 pb-5 pt-6 text-center">
+          <TrendingUp className="h-9 w-9 text-[#67132b]" strokeWidth={2.6} />
+          <div className="font-display-serif mt-2 text-xl font-bold leading-tight text-[#5c1126]">
+            SignalDesk AI
           </div>
-          <div>
-            <div className="text-sm font-bold tracking-tight text-white">
-              SignalDesk AI
-            </div>
-            <div className="text-xs text-slate-400">Competitor Intel</div>
-          </div>
+          <div className="text-xs font-medium text-[#6b5844]">Competitor Intelligence</div>
         </div>
 
-        <nav aria-label="Primary Navigation" className="space-y-1 p-3">
+        <nav aria-label="Primary Navigation" className="space-y-1.5 p-4">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -58,18 +61,22 @@ export function Layout({
                 key={item.id}
                 type="button"
                 onClick={() => handleSelect(item.id)}
-                className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition ${
+                className={`flex w-full items-center justify-between rounded-full px-4 py-2.5 text-sm font-semibold transition ${
                   isActive
-                    ? "bg-indigo-600/20 text-indigo-300 ring-1 ring-indigo-500/40"
-                    : "text-slate-300 hover:bg-slate-800/80 hover:text-white"
+                    ? "bg-[#67132b] text-white shadow-md shadow-[#67132b]/25"
+                    : "text-[#3d2c1c] hover:bg-[#f3e2d3] hover:text-[#67132b]"
                 }`}
               >
-                <span className="flex items-center gap-2.5">
-                  <Icon className="h-4 w-4" />
+                <span className="flex items-center gap-3">
+                  <Icon className="h-4.5 w-4.5" />
                   {item.label}
                 </span>
                 {item.id === "reviews" && pendingReviewsCount > 0 && (
-                  <span className="rounded-full bg-indigo-500 px-2 py-0.5 text-xs font-semibold text-white">
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-bold ${
+                      isActive ? "bg-white text-[#67132b]" : "bg-[#67132b] text-white"
+                    }`}
+                  >
                     {pendingReviewsCount}
                   </span>
                 )}
@@ -77,19 +84,45 @@ export function Layout({
             );
           })}
         </nav>
+
+        {/* Upgrade card */}
+        <div className="mx-4 mt-4 rounded-2xl border border-[#ecdcc8] bg-[#fdf3e7] p-4 text-center">
+          <Sparkles className="mx-auto h-5 w-5 text-[#67132b]" />
+          <p className="mt-2 text-sm font-semibold leading-snug text-[#3d2c1c]">
+            Upgrade to
+            <br />
+            Pro Plan
+          </p>
+          <button
+            type="button"
+            onClick={() => handleSelect("reports")}
+            className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#67132b] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#7d1a36]"
+          >
+            <FileText className="h-3.5 w-3.5" />
+            View Plans →
+          </button>
+        </div>
       </div>
 
-      <div className="border-t border-slate-800 p-4">
-        <div className="truncate text-xs font-medium text-slate-200">
-          {user?.full_name || user?.email}
+      <div className="border-t border-[#ecdcc8] p-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#67132b] text-sm font-bold text-white">
+            {avatarInitial}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-bold text-[#241a12]">
+              {user?.full_name || user?.email}
+            </div>
+            <div className="flex items-center gap-1.5 text-xs text-[#6b5844]">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              Online
+            </div>
+          </div>
         </div>
-        {user?.full_name && (
-          <div className="truncate text-xs text-slate-400">{user.email}</div>
-        )}
         <button
           type="button"
           onClick={onLogout}
-          className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white"
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-full border border-[#ddc9ae] bg-white/70 px-3 py-2 text-xs font-semibold text-[#67132b] transition hover:border-[#67132b]"
         >
           <LogOut className="h-3.5 w-3.5" />
           Sign out
@@ -99,23 +132,25 @@ export function Layout({
   );
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 md:flex">
+    <div className="min-h-screen bg-[#f7f0e6] text-[#241a12] md:flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:fixed md:inset-y-0 md:flex md:w-64 md:flex-col md:border-r md:border-slate-800 md:bg-slate-900/90">
+      <aside className="hidden border-r border-[#ecdcc8] bg-[#fdf8f0]/95 shadow-[1px_0_0_0_rgba(103,19,43,0.04)] md:fixed md:inset-y-0 md:flex md:w-64 md:flex-col">
         {navContent}
       </aside>
 
       {/* Mobile Header */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-800 bg-slate-900/95 px-4 py-3 backdrop-blur md:hidden">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-[#ecdcc8] bg-[#fdf8f0]/95 px-4 py-3 backdrop-blur md:hidden">
         <div className="flex items-center gap-2">
-          <Radar className="h-5 w-5 text-indigo-400" />
-          <span className="text-sm font-bold text-white">SignalDesk AI</span>
+          <TrendingUp className="h-6 w-6 text-[#67132b]" />
+          <span className="font-display-serif text-lg font-bold text-[#5c1126]">
+            SignalDesk AI
+          </span>
         </div>
         <button
           type="button"
           aria-label="Toggle navigation menu"
           onClick={() => setMobileOpen((prev) => !prev)}
-          className="rounded-lg border border-slate-700 p-2 text-slate-300 hover:bg-slate-800"
+          className="rounded-lg border border-[#ddc9ae] p-2 text-[#67132b]"
         >
           {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
@@ -125,10 +160,10 @@ export function Layout({
       {mobileOpen && (
         <div className="fixed inset-0 z-40 flex md:hidden">
           <div
-            className="fixed inset-0 bg-black/60"
+            className="fixed inset-0 bg-black/50"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-50 flex w-64 flex-col border-r border-slate-800 bg-slate-900">
+          <aside className="relative z-50 flex w-64 flex-col border-r border-[#ecdcc8] bg-[#fdf8f0]">
             {navContent}
           </aside>
         </div>
@@ -136,7 +171,41 @@ export function Layout({
 
       {/* Main Content */}
       <main className="flex-1 md:pl-64">
-        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+        {/* Top utility bar: search, alerts, avatar */}
+        <div className="mx-auto flex w-full max-w-7xl items-center gap-3 px-4 pt-5 sm:px-6 lg:px-8">
+          <div className="relative min-w-0 flex-1 sm:max-w-xl">
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-[#67132b]" />
+            <input
+              type="search"
+              aria-label="Search competitors, URLs, or keywords"
+              placeholder="Search competitors, URLs, or keywords..."
+              className="w-full rounded-full border border-[#ddc9ae] bg-white/80 py-2.5 pl-11 pr-4 text-sm text-[#241a12] shadow-sm placeholder-[#9b8a76] focus:border-[#67132b] focus:outline-none"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleSelect("chat");
+              }}
+            />
+          </div>
+          <button
+            type="button"
+            aria-label="View pending reviews"
+            onClick={() => handleSelect("reviews")}
+            className="relative shrink-0 rounded-full border border-[#ddc9ae] bg-white/80 p-2.5 text-[#67132b] transition hover:border-[#67132b]"
+          >
+            <Bell className="h-5 w-5" />
+            {pendingReviewsCount > 0 && (
+              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500" />
+            )}
+          </button>
+          <div
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#67132b] text-sm font-bold text-white shadow-md shadow-[#67132b]/25"
+            aria-label={displayName}
+            title={displayName}
+          >
+            {avatarInitial}
+          </div>
+        </div>
+
+        <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
           {children}
         </div>
       </main>

@@ -5,6 +5,7 @@ import { LoadingState } from "./components/StateViews";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { CompetitorsPage } from "./pages/CompetitorsPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { LandingPage } from "./pages/LandingPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { ResearchChatPage } from "./pages/ResearchChatPage";
@@ -14,6 +15,8 @@ export function AuthenticatedShell() {
   const { user, initializing, logout } = useAuth();
   const [activeTab, setActiveTab] = useState("dashboard");
   const [pendingCount, setPendingCount] = useState(0);
+  // Landing page first for logged-out visitors; auth opens on demand.
+  const [authView, setAuthView] = useState(null); // null | "login" | "register"
 
   const refreshPendingCount = useCallback(async () => {
     if (!user) return;
@@ -31,14 +34,22 @@ export function AuthenticatedShell() {
 
   if (initializing) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 p-6">
+      <div className="flex min-h-screen items-center justify-center bg-[#f7f0e6] p-6">
         <LoadingState message="Restoring your session..." />
       </div>
     );
   }
 
   if (!user) {
-    return <LoginPage />;
+    if (!authView) {
+      return (
+        <LandingPage
+          onLogin={() => setAuthView("login")}
+          onGetStarted={() => setAuthView("register")}
+        />
+      );
+    }
+    return <LoginPage initialMode={authView} onBack={() => setAuthView(null)} />;
   }
 
   return (

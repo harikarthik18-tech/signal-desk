@@ -76,8 +76,8 @@ export function ReviewQueuePage({ onReviewed }) {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold text-white sm:text-2xl">Review Queue</h1>
-          <p className="text-sm text-slate-400">
+          <h1 className="text-xl font-bold font-display-serif text-[#5c1126] sm:text-2xl">Review Queue</h1>
+          <p className="text-sm text-[#6b5844]">
             Verify evidence quotes and approve, edit, or reject findings before reporting.
           </p>
         </div>
@@ -85,7 +85,7 @@ export function ReviewQueuePage({ onReviewed }) {
           type="button"
           onClick={loadReviews}
           disabled={loading}
-          className="inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 sm:self-auto"
+          className="inline-flex items-center gap-1.5 self-start rounded-lg border border-[#ddc9ae] bg-white/85 px-3 py-2 text-xs font-medium text-[#3d2c1c] hover:bg-[#f3e2d3] sm:self-auto"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           Refresh
@@ -101,8 +101,8 @@ export function ReviewQueuePage({ onReviewed }) {
             onClick={() => setFilter(tab.id)}
             className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
               filter === tab.id
-                ? "bg-indigo-600 text-white"
-                : "border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800"
+                ? "bg-[#67132b] text-white"
+                : "border border-[#ecdcc8] bg-white/85 text-[#4a3b2c] hover:bg-[#f3e2d3]"
             }`}
           >
             {tab.label}
@@ -132,20 +132,20 @@ export function ReviewQueuePage({ onReviewed }) {
             return (
               <article
                 key={item.insight_id}
-                className="rounded-xl border border-slate-800 bg-slate-900/75 p-4 sm:p-6"
+                className="rounded-xl border border-[#ecdcc8] bg-white/85 p-4 sm:p-6"
               >
                 {/* Header */}
-                <div className="flex flex-col gap-2 border-b border-slate-800 pb-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex flex-col gap-2 border-b border-[#ecdcc8] pb-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-base font-bold text-white">
+                      <span className="text-base font-bold text-[#241a12]">
                         {item.competitor_name}
                       </span>
-                      <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">
+                      <span className="rounded bg-[#f3e2d3] px-2 py-0.5 text-[11px] text-[#4a3b2c]">
                         {item.page_type}
                       </span>
                       {item.category && (
-                        <span className="rounded bg-indigo-500/20 px-2 py-0.5 text-[11px] text-indigo-300">
+                        <span className="rounded bg-[#8e1f3f]/20 px-2 py-0.5 text-[11px] text-[#67132b]">
                           {item.category}
                         </span>
                       )}
@@ -169,7 +169,7 @@ export function ReviewQueuePage({ onReviewed }) {
                         {item.is_verified ? "Verified quote" : "Unverified"}
                       </span>
                       {item.analysis_status !== "analyzed" && (
-                        <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-amber-200">
+                        <span className="rounded bg-[#f3e2d3] px-2 py-0.5 text-[11px] text-amber-700">
                           {item.analysis_status}
                         </span>
                       )}
@@ -179,15 +179,15 @@ export function ReviewQueuePage({ onReviewed }) {
                       href={item.source_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex max-w-full items-center gap-1 text-xs text-indigo-400 hover:text-indigo-300"
+                      className="inline-flex max-w-full items-center gap-1 text-xs text-[#67132b] hover:text-[#67132b]"
                     >
                       <span className="truncate">{item.source_url}</span>
                       <ExternalLink className="h-3 w-3 shrink-0" />
                     </a>
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs text-slate-400">
-                    <span className="rounded-full border border-slate-700 px-2.5 py-0.5 capitalize text-slate-200">
+                  <div className="flex items-center gap-2 text-xs text-[#6b5844]">
+                    <span className="rounded-full border border-[#ddc9ae] px-2.5 py-0.5 capitalize text-[#3d2c1c]">
                       {item.decision}
                     </span>
                     <span>{new Date(item.detected_at).toLocaleString()}</span>
@@ -197,17 +197,17 @@ export function ReviewQueuePage({ onReviewed }) {
                 {/* Summary & Evidence Quote */}
                 <div className="mt-4 space-y-3">
                   <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6b5844]">
                       Summary
                     </div>
-                    <p className="mt-1 text-sm leading-relaxed text-slate-100">
+                    <p className="mt-1 text-sm leading-relaxed text-[#241a12]">
                       {displayedSummary}
                     </p>
                   </div>
 
                   {item.evidence_quote && (
-                    <blockquote className="flex items-start gap-2 rounded-lg border-l-4 border-indigo-500 bg-slate-950/70 p-3 text-xs text-slate-200">
-                      <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                    <blockquote className="flex items-start gap-2 rounded-lg border-l-4 border-[#67132b] bg-[#fdfaf3] p-3 text-xs text-[#3d2c1c]">
+                      <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#67132b]" />
                       <span>“{item.evidence_quote}”</span>
                     </blockquote>
                   )}
@@ -235,20 +235,20 @@ export function ReviewQueuePage({ onReviewed }) {
 
                 {/* Edit Drawer */}
                 {isEditing && (
-                  <div className="mt-4 space-y-3 rounded-lg border border-indigo-500/30 bg-slate-950/80 p-4">
+                  <div className="mt-4 space-y-3 rounded-lg border border-[#67132b]/25 bg-[#fdfaf3] p-4">
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                      <label className="mb-1 block text-xs font-medium text-[#4a3b2c]">
                         Edited summary
                       </label>
                       <textarea
                         rows={3}
                         value={editedText}
                         onChange={(e) => setEditedText(e.target.value)}
-                        className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                        className="w-full rounded-lg border border-[#ddc9ae] bg-white/85 p-2.5 text-sm text-[#241a12] focus:border-[#67132b] focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                      <label className="mb-1 block text-xs font-medium text-[#4a3b2c]">
                         Reviewer notes (optional)
                       </label>
                       <input
@@ -256,7 +256,7 @@ export function ReviewQueuePage({ onReviewed }) {
                         value={editNotes}
                         onChange={(e) => setEditNotes(e.target.value)}
                         placeholder="Why this edit was made..."
-                        className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                        className="w-full rounded-lg border border-[#ddc9ae] bg-white/85 px-3 py-2 text-sm text-[#241a12] focus:border-[#67132b] focus:outline-none"
                       />
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -270,7 +270,7 @@ export function ReviewQueuePage({ onReviewed }) {
                             notes: editNotes.trim() || undefined,
                           })
                         }
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#67132b] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#7d1a36] disabled:opacity-50"
                       >
                         <Check className="h-3.5 w-3.5" />
                         Save & Approve
@@ -278,7 +278,7 @@ export function ReviewQueuePage({ onReviewed }) {
                       <button
                         type="button"
                         onClick={() => setEditingId(null)}
-                        className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800"
+                        className="rounded-lg border border-[#ddc9ae] px-3 py-2 text-xs text-[#4a3b2c] hover:bg-[#f3e2d3]"
                       >
                         Cancel
                       </button>
@@ -288,7 +288,7 @@ export function ReviewQueuePage({ onReviewed }) {
 
                 {/* Decision Buttons */}
                 {!isEditing && (
-                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-4">
+                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#ecdcc8] pt-4">
                     <button
                       type="button"
                       disabled={isBusy}
@@ -304,7 +304,7 @@ export function ReviewQueuePage({ onReviewed }) {
                       type="button"
                       disabled={isBusy}
                       onClick={() => startEdit(item)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-700 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#ddc9ae] bg-[#f3e2d3] px-3.5 py-2 text-xs font-semibold text-[#241a12] hover:bg-[#f3e2d3] disabled:opacity-50"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                       Edit
@@ -325,11 +325,11 @@ export function ReviewQueuePage({ onReviewed }) {
 
                 {/* Reviewer Audit Trail */}
                 {(item.reviewer_name || item.original_ai_text) && (
-                  <div className="mt-4 space-y-1 rounded-lg bg-slate-950/60 p-3 text-xs text-slate-400">
+                  <div className="mt-4 space-y-1 rounded-lg bg-[#fdfaf3] p-3 text-xs text-[#6b5844]">
                     {item.reviewer_name && (
                       <div>
                         Reviewed by{" "}
-                        <span className="font-medium text-slate-200">
+                        <span className="font-medium text-[#3d2c1c]">
                           {item.reviewer_name}
                         </span>
                         {item.reviewed_at && (
@@ -339,7 +339,7 @@ export function ReviewQueuePage({ onReviewed }) {
                     )}
                     {item.original_ai_text && (
                       <div>
-                        <span className="font-medium text-slate-300">
+                        <span className="font-medium text-[#4a3b2c]">
                           Original AI text:
                         </span>{" "}
                         {item.original_ai_text}

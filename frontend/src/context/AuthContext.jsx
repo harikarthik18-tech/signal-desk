@@ -13,21 +13,36 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [initializing, setInitializing] = useState(true);
 
-  const logout = useCallback(() => {
+  const clearToken = useCallback(() => {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
-    setUser(null);
+    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
   }, []);
+
+  const storeToken = useCallback((token, remember = true) => {
+    clearToken();
+    if (remember) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+    }
+  }, [clearToken]);
+
+  const logout = useCallback(() => {
+    clearToken();
+    setUser(null);
+  }, [clearToken]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      clearToken();
       setUser(null);
     });
     return () => setUnauthorizedHandler(null);
-  }, []);
+  }, [clearToken]);
 
   useEffect(() => {
-    const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+    const token =
+      sessionStorage.getItem(TOKEN_STORAGE_KEY) || localStorage.getItem(TOKEN_STORAGE_KEY);
     if (!token) {
       setInitializing(false);
       return;
@@ -39,7 +54,7 @@ export function AuthProvider({ children }) {
         if (active) setUser(me);
       })
       .catch(() => {
-        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        clearToken();
         if (active) setUser(null);
       })
       .finally(() => {
@@ -51,23 +66,23 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  const login = useCallback(async (email, password) => {
+  const login = useCallback(async (email, password, remember = true) => {
     const data = await loginUser({ email, password });
-    localStorage.setItem(TOKEN_STORAGE_KEY, data.access_token);
+    storeToken(data.access_token, remember);
     setUser(data.user);
     return data.user;
-  }, []);
+  }, [storeToken]);
 
-  const register = useCallback(async (email, password, fullName) => {
+  const register = useCallback(async (email, password, fullName, remember = true) => {
     const data = await registerUser({
       email,
       password,
       full_name: fullName || undefined,
     });
-    localStorage.setItem(TOKEN_STORAGE_KEY, data.access_token);
+    storeToken(data.access_token, remember);
     setUser(data.user);
     return data.user;
-  }, []);
+  }, [storeToken]);
 
   return (
     <AuthContext.Provider value={{ user, initializing, login, register, logout }}>

@@ -27,6 +27,7 @@ vi.mock("../api/client", async () => {
 describe("SignalDesk AI Phase 5 UI", () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     vi.clearAllMocks();
   });
 
@@ -123,14 +124,15 @@ describe("SignalDesk AI Phase 5 UI", () => {
 
     render(<App />);
 
-    // Login screen
+    // Landing page first, then the login screen via "Log In"
+    fireEvent.click(screen.getAllByRole("button", { name: "Log In" })[0]);
     fireEvent.change(screen.getByLabelText("Email"), {
       target: { value: "founder@example.com" },
     });
     fireEvent.change(screen.getByLabelText("Password"), {
       target: { value: "SecretPass123!" },
     });
-    const signInButtons = screen.getAllByRole("button", { name: "Sign in" });
+    const signInButtons = screen.getAllByRole("button", { name: "Log In" });
     fireEvent.click(signInButtons[signInButtons.length - 1]);
 
     // Dashboard renders changes and warnings
@@ -188,6 +190,22 @@ describe("SignalDesk AI Phase 5 UI", () => {
         notes: undefined,
       });
     });
+  });
+
+  it("shows the landing page first and Get Started opens create-account", async () => {
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: /SignalDesk/i })).toBeInTheDocument();
+    });
+    expect(screen.getByText("Turn competitor moves into clear signals.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Features" })).toHaveAttribute("href", "#features");
+    expect(screen.getByRole("link", { name: "Pricing" })).toHaveAttribute("href", "#pricing");
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Get Started/i })[0]);
+    expect(screen.getByRole("button", { name: "Sign Up" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Full name")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Continue with Google/i })).toBeInTheDocument();
   });
 
   it("renders error banner when dashboard fails to load", async () => {
