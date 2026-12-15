@@ -31,5 +31,11 @@
 - Infra: Playwright Chromium installed in backend image, migration entrypoint (api-1 only), PgBouncer ini mounted + 6432 healthcheck, Ollama auto-pull + healthchecks, nginx API/auth rate limits + CSP/Referrer/Permissions headers, Alertmanager + Grafana dashboard provisioning, Redis AOF + optional password, offsite backup upload in `backup.sh`, replica-promotion script, CI now runs frontend tests/build + Docker image builds.
 - Verified: 54 backend pytest + 4 frontend Vitest passing, `vite build` clean, prod compose renders/validates (live container run still pending a Docker host).
 
+## Advanced Features (post-hardening)
+- Screenshot diffing: Playwright full-page screenshots stored per snapshot with 8×8 average-hash; visual-only changes (Hamming > 10/64, text unchanged) create review findings; `GET /api/snapshots/{id}/screenshot` (header or `?token=`), `screenshot_url` in change/insight/review responses, screenshot shown in Review Queue.
+- Price extraction: monetary amounts extracted per snapshot (`price_observations`, migration 0006) with tier labels; `GET /api/competitors/{id}/price-history`; dashboard Price History chart.
+- Alert digest: per-user webhook + enable flag (migration 0007), weekly Celery digest of high-importance findings via webhook/SMTP (env-configured), preview/send-now/preferences endpoints, dashboard digest card.
+- Verified: 59 backend pytest (incl. 5 new advanced-feature tests) + 4 frontend Vitest passing, migrations 0005–0007 chain clean single head. Docker/prod-stack live run intentionally skipped per user instruction.
+
 ## Environment Note
 - `docker` is not installed on this host, so container startup (`docker-compose.prod.yml`) was validated via YAML schema/service checks rather than live Docker container execution on this machine; backup/restore roundtrip, Redis fallback, S3 archival, and `/metrics` were executed and verified locally.

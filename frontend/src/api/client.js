@@ -2,6 +2,25 @@ import axios from "axios";
 
 export const TOKEN_STORAGE_KEY = "signaldesk_token";
 
+export function getAuthToken() {
+  try {
+    return (
+      sessionStorage.getItem(TOKEN_STORAGE_KEY) ||
+      localStorage.getItem(TOKEN_STORAGE_KEY)
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** Append the JWT as a query token (for <img> tags that cannot send headers). */
+export function withAuthToken(url) {
+  if (!url) return url;
+  const token = getAuthToken();
+  if (!token) return url;
+  return url.includes("?") ? `${url}&token=${encodeURIComponent(token)}` : `${url}?token=${encodeURIComponent(token)}`;
+}
+
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "",
   timeout: 20000,
@@ -157,6 +176,26 @@ export async function listDeadLetterJobs() {
 
 export async function requeueDeadLetterJob(jobId) {
   const { data } = await api.post(`/api/scans/dlq/${jobId}/requeue`);
+  return data;
+}
+
+export async function fetchPriceHistory(competitorId) {
+  const { data } = await api.get(`/api/competitors/${competitorId}/price-history`);
+  return data;
+}
+
+export async function fetchDigestPreview() {
+  const { data } = await api.get("/api/digest/preview");
+  return data;
+}
+
+export async function sendDigestNow() {
+  const { data } = await api.post("/api/digest/send-now");
+  return data;
+}
+
+export async function updateAlertPreferences(payload) {
+  const { data } = await api.patch("/api/users/me/alert-preferences", payload);
   return data;
 }
 

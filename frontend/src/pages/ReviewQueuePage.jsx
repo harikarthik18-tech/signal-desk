@@ -9,7 +9,12 @@ import {
   ShieldAlert,
   X,
 } from "lucide-react";
-import { decideReview, extractErrorMessage, listReviews } from "../api/client";
+import {
+  decideReview,
+  extractErrorMessage,
+  listReviews,
+  withAuthToken,
+} from "../api/client";
 import { EmptyState, ErrorBanner, LoadingState } from "../components/StateViews";
 
 const FILTERS = [
@@ -214,23 +219,37 @@ export function ReviewQueuePage({ onReviewed }) {
 
                   {/* Before / After Comparison */}
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    <div className="rounded-lg border border-rose-500/20 bg-rose-950/20 p-3">
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-rose-300">
+                    <div className="rounded-lg border border-rose-200 bg-rose-50 p-3">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-rose-600">
                         Before
                       </div>
-                      <pre className="mt-1.5 whitespace-pre-wrap break-words font-mono text-xs text-rose-100/90">
+                      <pre className="mt-1.5 whitespace-pre-wrap break-words font-mono text-xs text-rose-800">
                         {item.before_text || "(none removed)"}
                       </pre>
                     </div>
-                    <div className="rounded-lg border border-emerald-500/20 bg-emerald-950/20 p-3">
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-600">
                         After
                       </div>
-                      <pre className="mt-1.5 whitespace-pre-wrap break-words font-mono text-xs text-emerald-100/90">
+                      <pre className="mt-1.5 whitespace-pre-wrap break-words font-mono text-xs text-emerald-800">
                         {item.after_text || "(none added)"}
                       </pre>
                     </div>
                   </div>
+
+                  {item.screenshot_url && (
+                    <figure className="overflow-hidden rounded-lg border border-[#ddc9ae] bg-white">
+                      <img
+                        src={withAuthToken(item.screenshot_url)}
+                        alt={`Latest screenshot of ${item.competitor_name || "tracked page"}`}
+                        className="max-h-80 w-full object-cover object-top"
+                        loading="lazy"
+                      />
+                      <figcaption className="border-t border-[#ecdcc8] px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-[#6b5844]">
+                        Latest page screenshot
+                      </figcaption>
+                    </figure>
+                  )}
                 </div>
 
                 {/* Edit Drawer */}

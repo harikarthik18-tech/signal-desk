@@ -98,11 +98,29 @@ def scan_page_task(
         insight_id: Optional[int] = None
 
         if outcome.success and outcome.snapshot is not None:
+            try:
+                from app.services.price_extractor import store_prices
+
+                store_prices(db, outcome.snapshot, user_id, page.competitor_id)
+            except Exception as exc:
+                logger.warning(
+                    "Price extraction failed during scan",
+                    extra={"page_id": page.id, "error": str(exc)},
+                )
             change = detect_change_for_snapshot(db, previous_snapshot, outcome.snapshot)
             if change is not None:
                 change_id = change.id
-                insight = analyze_change_sync(db, change, settings=settings)
-                insight_id = insight.id
+                # Visual changes already carry a no_ai insight; don't overwrite via AI.
+                from app.models.insight import Insight as _Insight
+
+                existing_insight = db.scalar(
+                    select(_Insight).where(_Insight.change_id == change.id)
+                )
+                if existing_insight is not None:
+                    insight_id = existing_insight.id
+                else:
+                    insight = analyze_change_sync(db, change, settings=settings)
+                    insight_id = insight.id
 
         return {
             "status": outcome.status,
@@ -230,6 +248,40 @@ def archive_old_snapshots_task() -> dict:
             extra={"archived": archived},
         )
         return {"status": "ok", "archived": archived}
+    finally:
+        db.close()
+
+
+@celery_app.task(name="app.workers.tasks.send_weekly_digests_task")
+def send_weekly_digests_task() -> dict:
+    """Weekly alert digest for users with digest enabled (failures isolated per user)."""
+    from app.models.user import User
+    from app.services.digest import send_digest
+
+    db = _session_factory()
+    try:
+        users = db.scalars(
+            select(User).where(
+                User.alert_digest_enabled.is_(True),
+                User.is_active.is_(True),
+            )
+        ).all()
+        sent = 0
+        failed = 0
+        for user in users:
+            try:
+                result = send_digest(db, user)
+                if result.get("sent_via"):
+                    sent += 1
+                else:
+                    failed += 1
+            except Exception as exc:
+                failed += 1
+                logger.error(
+                    "Weekly digest failed for user",
+                    extra={"user_id": user.id, "error": str(exc)},
+                )
+        return {"status": "ok", "sent": sent, "failed": failed, "total": len(users)}
     finally:
         db.close()
 

@@ -38,6 +38,10 @@ def create_celery_app() -> Celery:
                 "task": "app.workers.tasks.archive_old_snapshots_task",
                 "schedule": crontab(day_of_week="mon", hour=3, minute=0),
             },
+            "send-weekly-digests": {
+                "task": "app.workers.tasks.send_weekly_digests_task",
+                "schedule": crontab(day_of_week="mon", hour=8, minute=0),
+            },
         },
     )
     return app

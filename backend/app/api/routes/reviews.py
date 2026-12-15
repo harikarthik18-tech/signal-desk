@@ -28,7 +28,18 @@ def _to_review_item(
     change: Change,
     page: TrackedPage,
     competitor: Competitor,
+    db=None,
 ) -> ReviewQueueItemResponse:
+    screenshot_url = None
+    if db is not None:
+        try:
+            from app.models.snapshot import Snapshot
+            from app.services.screenshot import screenshot_url_for_snapshot
+
+            snap = db.scalar(select(Snapshot).where(Snapshot.id == change.current_snapshot_id))
+            screenshot_url = screenshot_url_for_snapshot(snap)
+        except Exception:
+            screenshot_url = None
     return ReviewQueueItemResponse(
         review_id=review.id,
         insight_id=insight.id,
@@ -56,6 +67,7 @@ def _to_review_item(
         notes=review.notes,
         reviewed_at=review.reviewed_at,
         detected_at=change.detected_at,
+        screenshot_url=screenshot_url,
     )
 
 
@@ -80,7 +92,7 @@ def list_review_queue(
     rows = db.execute(
         stmt.order_by(Change.detected_at.desc(), Review.id.desc())
     ).all()
-    return [_to_review_item(rev, ins, chg, pg, comp) for rev, ins, chg, pg, comp in rows]
+    return [_to_review_item(rev, ins, chg, pg, comp, db=db) for rev, ins, chg, pg, comp in rows]
 
 
 @router.post("/api/reviews/{insight_id}/decide", response_model=ReviewQueueItemResponse)
@@ -151,7 +163,7 @@ def decide_review(
             "decision": review.decision,
         },
     )
-    return _to_review_item(review, insight, change, page, competitor)
+    return _to_review_item(review, insight, change, page, competitor, db=db)
 
 
 def _event_to_dict(event: ReviewEvent) -> dict:

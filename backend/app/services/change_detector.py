@@ -130,6 +130,65 @@ def compute_meaningful_diff(previous_text: str, current_text: str) -> Optional[D
     )
 
 
+def _maybe_create_visual_change(db, previous_snapshot, current_snapshot):
+    from app.models.insight import Insight
+    from app.models.review import Review
+    from app.services.screenshot import hamming_distance
+
+    prev_hash = getattr(previous_snapshot, "screenshot_hash", None)
+    curr_hash = getattr(current_snapshot, "screenshot_hash", None)
+    if not prev_hash or not curr_hash:
+        return None
+    distance = hamming_distance(prev_hash, curr_hash)
+    if distance is None or distance <= 10:
+        return None
+    diff_text = (
+        f"Visual layout changed (screenshot difference detected): "
+        f"average-hash Hamming distance {distance}/64 "
+        f"(previous {prev_hash}, current {curr_hash})"
+    )
+    change = Change(
+        user_id=current_snapshot.user_id,
+        tracked_page_id=current_snapshot.tracked_page_id,
+        previous_snapshot_id=previous_snapshot.id,
+        current_snapshot_id=current_snapshot.id,
+        diff_text=diff_text,
+        added_text=diff_text,
+        removed_text=None,
+        status="pending",
+    )
+    db.add(change)
+    db.flush()
+    insight = Insight(
+        user_id=current_snapshot.user_id,
+        change_id=change.id,
+        summary="Visual layout changed (screenshot difference detected)",
+        category="visual",
+        importance="medium",
+        evidence_quote=diff_text,
+        is_verified=False,
+        analysis_status="no_ai",
+        model_used=None,
+        original_ai_payload={"reason": "visual_change", "hamming_distance": distance},
+    )
+    db.add(insight)
+    db.flush()
+    review = Review(
+        user_id=current_snapshot.user_id,
+        insight_id=insight.id,
+        decision="pending",
+        original_ai_text=insight.summary,
+    )
+    db.add(review)
+    db.commit()
+    db.refresh(change)
+    logger.info(
+        "Visual change detected and stored",
+        extra={"change_id": change.id, "hamming_distance": distance},
+    )
+    return change
+
+
 def detect_change_for_snapshot(
     db: Session,
     previous_snapshot: Optional[Snapshot],
@@ -142,20 +201,23 @@ def detect_change_for_snapshot(
     if previous_snapshot is None:
         return None
 
-    if previous_snapshot.content_hash == current_snapshot.content_hash:
-        return None
-
     existing = db.scalar(
         select(Change).where(Change.current_snapshot_id == current_snapshot.id)
     )
     if existing is not None:
         return existing
 
+    if previous_snapshot.content_hash == current_snapshot.content_hash:
+        return _maybe_create_visual_change(db, previous_snapshot, current_snapshot)
+
     diff_result = compute_meaningful_diff(
         previous_snapshot.content_text,
         current_snapshot.content_text,
     )
     if diff_result is None:
+        visual = _maybe_create_visual_change(db, previous_snapshot, current_snapshot)
+        if visual is not None:
+            return visual
         logger.info(
             "Snapshot hash differed only by ignored noise; no change created",
             extra={

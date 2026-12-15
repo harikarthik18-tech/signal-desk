@@ -10,6 +10,8 @@ import {
   Play,
   RefreshCw,
   RotateCcw,
+  Send,
+  Tag,
   Search,
   Star,
   TrendingUp,
@@ -19,6 +21,8 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
+  Line,
+  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -27,9 +31,14 @@ import {
 import {
   extractErrorMessage,
   fetchDashboard,
+  fetchDigestPreview,
+  fetchPriceHistory,
+  listCompetitors,
   listDeadLetterJobs,
   requeueDeadLetterJob,
   scanNowAll,
+  sendDigestNow,
+  updateAlertPreferences,
 } from "../api/client";
 import { ErrorBanner, LoadingState } from "../components/StateViews";
 
@@ -78,6 +87,92 @@ export function DashboardPage({ onNavigate }) {
   const [rangeDays, setRangeDays] = useState(14);
   const [dlqJobs, setDlqJobs] = useState([]);
   const [requeueingId, setRequeueingId] = useState(null);
+  const [competitors, setCompetitors] = useState([]);
+  const [priceCompetitorId, setPriceCompetitorId] = useState("");
+  const [priceSeries, setPriceSeries] = useState([]);
+  const [priceSeriesIdx, setPriceSeriesIdx] = useState(0);
+  const [digestWebhook, setDigestWebhook] = useState("");
+  const [digestEnabled, setDigestEnabled] = useState(false);
+  const [digestBusy, setDigestBusy] = useState(false);
+  const [digestNotice, setDigestNotice] = useState("");
+  const [digestPreviewCount, setDigestPreviewCount] = useState(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        if (typeof listCompetitors !== "function") return;
+        const res = await listCompetitors();
+        const list = Array.isArray(res) ? res : [];
+        setCompetitors(list);
+        if (list.length > 0) setPriceCompetitorId(String(list[0].id));
+      } catch {
+        setCompetitors([]);
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!priceCompetitorId) return;
+    (async () => {
+      try {
+        if (typeof fetchPriceHistory !== "function") return;
+        const res = await fetchPriceHistory(priceCompetitorId);
+        setPriceSeries(res?.series || []);
+        setPriceSeriesIdx(0);
+      } catch {
+        setPriceSeries([]);
+      }
+    })();
+  }, [priceCompetitorId]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        if (typeof fetchDigestPreview !== "function") return;
+        const res = await fetchDigestPreview();
+        const arr = res?.high_importance || res?.items || [];
+        setDigestPreviewCount(Array.isArray(arr) ? arr.length : res?.count ?? 0);
+      } catch {
+        setDigestPreviewCount(null);
+      }
+    })();
+  }, []);
+
+  const handleSaveDigestPrefs = async () => {
+    setDigestBusy(true);
+    setDigestNotice("");
+    setError("");
+    try {
+      await updateAlertPreferences({
+        alert_webhook_url: digestWebhook.trim() || null,
+        alert_digest_enabled: digestEnabled,
+      });
+      setDigestNotice("Alert preferences saved.");
+    } catch (err) {
+      setError(extractErrorMessage(err, "Unable to save alert preferences."));
+    } finally {
+      setDigestBusy(false);
+    }
+  };
+
+  const handleSendDigest = async () => {
+    setDigestBusy(true);
+    setDigestNotice("");
+    setError("");
+    try {
+      const res = await sendDigestNow();
+      const via = res?.sent_via || res?.channels || [];
+      setDigestNotice(
+        Array.isArray(via) && via.length > 0
+          ? `Digest sent via ${via.join(", ")}.`
+          : res?.skipped_reason || res?.detail || "No digest channel configured — add a webhook URL above, then save."
+      );
+    } catch (err) {
+      setError(extractErrorMessage(err, "Unable to send digest."));
+    } finally {
+      setDigestBusy(false);
+    }
+  };
 
   const loadDlq = useCallback(async () => {
     try {
@@ -188,6 +283,13 @@ export function DashboardPage({ onNavigate }) {
       tab: "reports",
     },
   ];
+
+  const activePriceSeries = priceSeries[priceSeriesIdx] || null;
+  const pricePoints = (activePriceSeries?.points || []).map((pt) => ({
+    date: formatWhen(pt.captured_at),
+    amount: pt.amount,
+    context: pt.context,
+  }));
 
   return (
     <div className="space-y-6">
@@ -449,6 +551,72 @@ export function DashboardPage({ onNavigate }) {
         </div>
       </div>
 
+      {/* Price History */}
+      <section className={`${cardClass} p-5 sm:p-6`}>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display-serif flex items-center gap-2.5 text-xl font-bold text-[#5c1126]">
+            <Tag className="h-5 w-5" />
+            Price History
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Price history competitor"
+              value={priceCompetitorId}
+              onChange={(e) => setPriceCompetitorId(e.target.value)}
+              className="rounded-full border border-[#ddc9ae] bg-white px-3 py-2 text-sm font-semibold text-[#3d2c1c] focus:border-[#67132b] focus:outline-none"
+            >
+              {competitors.length === 0 && <option value="">No competitors yet</option>}
+              {competitors.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            {priceSeries.length > 1 && (
+              <select
+                aria-label="Price series"
+                value={priceSeriesIdx}
+                onChange={(e) => setPriceSeriesIdx(Number(e.target.value))}
+                className="rounded-full border border-[#ddc9ae] bg-white px-3 py-2 text-sm font-semibold text-[#3d2c1c] focus:border-[#67132b] focus:outline-none"
+              >
+                {priceSeries.map((s, i) => (
+                  <option key={`${s.label}-${s.currency}-${i}`} value={i}>
+                    {s.label} ({s.currency})
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        </div>
+
+        {pricePoints.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-[#ddc9ae] bg-[#fdf8f0] p-6 text-center text-sm text-[#6b5844]">
+            No prices detected yet. Prices are extracted automatically from scanned
+            pricing-like pages — run a scan after adding a pricing URL.
+          </p>
+        ) : (
+          <div className="h-56 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={pricePoints} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e8dcc8" vertical={false} />
+                <XAxis dataKey="date" tick={{ fill: "#8a6f52", fontSize: 11 }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fill: "#8a6f52", fontSize: 11 }} axisLine={false} tickLine={false} domain={["dataMin", "dataMax"]} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "#fffaf2",
+                    borderColor: "#ddc9ae",
+                    borderRadius: "0.75rem",
+                    color: "#241a12",
+                    fontSize: "12px",
+                  }}
+                />
+                <Line type="monotone" dataKey="amount" name={`${activePriceSeries?.label || "Price"} (${activePriceSeries?.currency || ""})`} stroke="#67132b" strokeWidth={2.5} dot={{ r: 3, fill: "#67132b" }} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </section>
+
       {/* Recent Changes */}
       <section className={`${cardClass} p-5 sm:p-6`}>
         <div className="mb-4 flex items-center justify-between">
@@ -575,6 +743,59 @@ export function DashboardPage({ onNavigate }) {
           </ul>
         </section>
       )}
+
+      {/* Alert digest */}
+      <section className={`${cardClass} p-5 sm:p-6`}>
+        <h2 className="font-display-serif flex items-center gap-2.5 text-xl font-bold text-[#5c1126]">
+          <Send className="h-5 w-5" />
+          Weekly Alert Digest
+        </h2>
+        <p className="mt-1 text-sm text-[#6b5844]">
+          High-importance competitor changes, delivered weekly via webhook or email.
+          {digestPreviewCount !== null &&
+            ` Currently ${digestPreviewCount} high-importance change(s) in the last 7 days.`}
+        </p>
+        <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center">
+          <input
+            type="url"
+            aria-label="Alert webhook URL"
+            placeholder="Webhook URL — https://hooks.slack.com/services/..."
+            value={digestWebhook}
+            onChange={(e) => setDigestWebhook(e.target.value)}
+            className="min-w-0 flex-1 rounded-full border border-[#ddc9ae] bg-white px-4 py-2.5 text-sm text-[#241a12] placeholder-[#9b8a76] focus:border-[#67132b] focus:outline-none"
+          />
+          <label className="flex shrink-0 cursor-pointer items-center gap-2 text-sm font-semibold text-[#3d2c1c]">
+            <input
+              type="checkbox"
+              checked={digestEnabled}
+              onChange={(e) => setDigestEnabled(e.target.checked)}
+              className="h-4 w-4 accent-[#67132b]"
+            />
+            Weekly digest on
+          </label>
+          <button
+            type="button"
+            disabled={digestBusy}
+            onClick={handleSaveDigestPrefs}
+            className="shrink-0 rounded-full border border-[#67132b] px-5 py-2.5 text-sm font-bold text-[#67132b] transition hover:bg-[#67132b] hover:text-white disabled:opacity-50"
+          >
+            Save alerts
+          </button>
+          <button
+            type="button"
+            disabled={digestBusy}
+            onClick={handleSendDigest}
+            className="shrink-0 rounded-full bg-[#67132b] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#7d1a36] disabled:opacity-50"
+          >
+            Send digest now
+          </button>
+        </div>
+        {digestNotice && (
+          <p role="status" className="mt-3 text-sm font-medium text-[#67132b]">
+            {digestNotice}
+          </p>
+        )}
+      </section>
     </div>
   );
 }

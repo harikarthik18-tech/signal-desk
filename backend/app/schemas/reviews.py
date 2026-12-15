@@ -51,3 +51,4 @@ class ReviewQueueItemResponse(BaseModel):
     notes: Optional[str] = None
     reviewed_at: Optional[datetime] = None
     detected_at: datetime
+    screenshot_url: Optional[str] = None

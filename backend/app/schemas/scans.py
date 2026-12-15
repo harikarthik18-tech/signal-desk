@@ -37,6 +37,7 @@ class ChangeResponse(BaseModel):
     removed_text: Optional[str] = None
     status: str
     detected_at: datetime
+    screenshot_url: Optional[str] = None
 
 
 class DeadLetterJobResponse(BaseModel):

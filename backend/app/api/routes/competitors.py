@@ -16,6 +16,8 @@ from app.schemas.competitor import (
     CompetitorResponse,
     CompetitorUpdate,
 )
+from app.models.price_observation import PriceObservation
+from app.schemas.prices import PriceHistoryResponse, PricePointResponse, PriceSeriesResponse
 from app.schemas.tracked_page import (
     TrackedPageCreate,
     TrackedPageResponse,
@@ -248,6 +250,38 @@ def add_tracked_page(
         },
     )
     return TrackedPageResponse.model_validate(page)
+
+
+@router.get(
+    "/api/competitors/{competitor_id}/price-history",
+    response_model=PriceHistoryResponse,
+)
+def get_price_history(
+    competitor_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> PriceHistoryResponse:
+    """Price observations for a competitor, grouped by (label, currency)."""
+    _get_user_competitor(db, current_user.id, competitor_id)
+    observations = db.scalars(
+        select(PriceObservation)
+        .where(
+            PriceObservation.competitor_id == competitor_id,
+            PriceObservation.user_id == current_user.id,
+        )
+        .order_by(PriceObservation.captured_at.asc(), PriceObservation.id.asc())
+    ).all()
+    grouped: dict = {}
+    for obs in observations:
+        key = (obs.label, obs.currency)
+        grouped.setdefault(key, []).append(
+            PricePointResponse(captured_at=obs.captured_at, amount=obs.amount, context=obs.context)
+        )
+    series = [
+        PriceSeriesResponse(label=label, currency=currency, points=points)
+        for (label, currency), points in sorted(grouped.items(), key=lambda kv: (kv[0][0], kv[0][1]))
+    ]
+    return PriceHistoryResponse(competitor_id=competitor_id, series=series)
 
 
 @router.get("/api/competitors/{competitor_id}/pages", response_model=List[TrackedPageResponse])

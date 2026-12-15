@@ -1,10 +1,11 @@
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_current_user_from_header_or_query
 from app.api.routes.competitors import _get_user_page
 from app.db.session import get_db
 from app.models.snapshot import Snapshot
@@ -29,6 +30,14 @@ async def collect_page_now(
     page = _get_user_page(db, current_user.id, page_id)
     outcome = await collect_tracked_page(db, page)
 
+    if outcome.success and outcome.snapshot is not None:
+        try:
+            from app.services.price_extractor import store_prices
+
+            store_prices(db, outcome.snapshot, current_user.id, page.competitor_id)
+        except Exception:
+            pass
+
     return CollectPageResponse(
         page_id=page.id,
         url=page.url,
@@ -42,6 +51,35 @@ async def collect_page_now(
             else None
         ),
     )
+
+
+@router.get("/api/snapshots/{snapshot_id}/screenshot")
+def get_snapshot_screenshot(
+    snapshot_id: int,
+    current_user: User = Depends(get_current_user_from_header_or_query),
+    db: Session = Depends(get_db),
+):
+    """Return a snapshot's screenshot PNG (Bearer header or ?token= JWT)."""
+    from app.services.screenshot import resolve_screenshot_path
+
+    snapshot = db.scalar(
+        select(Snapshot).where(
+            Snapshot.id == snapshot_id,
+            Snapshot.user_id == current_user.id,
+        )
+    )
+    if snapshot is None or not getattr(snapshot, "screenshot_path", None):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Screenshot not found.",
+        )
+    path = resolve_screenshot_path(snapshot.screenshot_path)
+    if not path.exists() or not path.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Screenshot not found.",
+        )
+    return FileResponse(str(path), media_type="image/png")
 
 
 @router.get("/api/pages/{page_id}/snapshots", response_model=List[SnapshotSummary])

@@ -77,6 +77,15 @@ class Settings(BaseSettings):
     s3_region: str = "us-east-1"
     s3_use_ssl: bool = False
     snapshot_archive_days: int = 30
+    screenshots_dir: str = ""
+
+    # Alert digest email (empty defaults = disabled)
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_use_tls: bool = True
 
     def resolved_ollama_secondary_url(self) -> str:
         return self.ollama_secondary_url or self.ollama_base_url

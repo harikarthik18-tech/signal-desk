@@ -24,4 +24,5 @@ class InsightResponse(BaseModel):
     diff_text: Optional[str] = None
     added_text: Optional[str] = None
     removed_text: Optional[str] = None
+    screenshot_url: Optional[str] = None
     created_at: datetime

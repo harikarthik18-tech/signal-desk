@@ -23,7 +23,18 @@ def _build_insight_response(
     change: Optional[Change],
     page: Optional[TrackedPage],
     competitor: Optional[Competitor],
+    db=None,
 ) -> InsightResponse:
+    screenshot_url = None
+    if db is not None and change is not None:
+        try:
+            from app.models.snapshot import Snapshot
+            from app.services.screenshot import screenshot_url_for_snapshot
+
+            snap = db.scalar(select(Snapshot).where(Snapshot.id == change.current_snapshot_id))
+            screenshot_url = screenshot_url_for_snapshot(snap)
+        except Exception:
+            screenshot_url = None
     return InsightResponse(
         id=insight.id,
         change_id=insight.change_id,
@@ -40,6 +51,7 @@ def _build_insight_response(
         diff_text=change.diff_text if change else None,
         added_text=change.added_text if change else None,
         removed_text=change.removed_text if change else None,
+        screenshot_url=screenshot_url,
         created_at=insight.created_at,
     )
 
@@ -67,7 +79,7 @@ def list_insights(
     rows = db.execute(
         stmt.order_by(Insight.created_at.desc(), Insight.id.desc())
     ).all()
-    return [_build_insight_response(ins, chg, pg, comp) for ins, chg, pg, comp in rows]
+    return [_build_insight_response(ins, chg, pg, comp, db=db) for ins, chg, pg, comp in rows]
 
 
 @router.get("/api/insights/{insight_id}", response_model=InsightResponse)
@@ -93,7 +105,7 @@ def get_insight(
             detail="Insight not found.",
         )
     ins, chg, pg, comp = row
-    return _build_insight_response(ins, chg, pg, comp)
+    return _build_insight_response(ins, chg, pg, comp, db=db)
 
 
 @router.post("/api/changes/{change_id}/analyze", response_model=InsightResponse)
@@ -120,4 +132,4 @@ async def analyze_change_now(
     change, page, competitor = row
     insight = await analyze_change(db, change)
     invalidate_user_cache(current_user.id)
-    return _build_insight_response(insight, change, page, competitor)
+    return _build_insight_response(insight, change, page, competitor, db=db)

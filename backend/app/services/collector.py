@@ -35,6 +35,8 @@ class FetchResult:
     status_code: int
     fetch_method: str
     final_url: str
+    screenshot_bytes: Optional[bytes] = None
+    screenshot_hash: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -126,11 +128,23 @@ async def _default_playwright_fetch(
             final_url = page.url
             await validate_public_url(final_url)
             html = await page.content()
+            screenshot_bytes = None
+            screenshot_hash = None
+            try:
+                screenshot_bytes = await page.screenshot(full_page=True)
+                from app.services.screenshot import compute_average_hash
+
+                screenshot_hash = compute_average_hash(screenshot_bytes)
+            except Exception:
+                screenshot_bytes = None
+                screenshot_hash = None
             return FetchResult(
                 html=html,
                 status_code=status_code,
                 fetch_method="playwright",
                 final_url=final_url,
+                screenshot_bytes=screenshot_bytes,
+                screenshot_hash=screenshot_hash,
             )
         finally:
             await browser.close()
@@ -331,6 +345,22 @@ async def collect_tracked_page(
         )
 
     clean_text, content_hash = extract_and_hash(fetch_result.html)
+    screenshot_path = None
+    screenshot_hash = getattr(fetch_result, "screenshot_hash", None)
+    screenshot_bytes = getattr(fetch_result, "screenshot_bytes", None)
+    if screenshot_bytes:
+        try:
+            from app.services.screenshot import compute_average_hash, save_screenshot
+
+            if not screenshot_hash:
+                screenshot_hash = compute_average_hash(screenshot_bytes)
+            screenshot_path = save_screenshot(screenshot_bytes, tracked_page.id, settings=cfg)
+        except Exception as exc:
+            logger.warning(
+                "Failed to persist screenshot",
+                extra={"page_id": tracked_page.id, "error": str(exc)},
+            )
+            screenshot_path = None
     snapshot = Snapshot(
         user_id=tracked_page.user_id,
         tracked_page_id=tracked_page.id,
@@ -339,6 +369,8 @@ async def collect_tracked_page(
         http_status=fetch_result.status_code,
         fetch_method=fetch_result.fetch_method,
         fetched_at=now,
+        screenshot_path=screenshot_path,
+        screenshot_hash=screenshot_hash,
     )
     db.add(snapshot)
     tracked_page.last_status = "ok"

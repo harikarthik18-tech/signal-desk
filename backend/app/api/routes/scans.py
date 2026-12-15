@@ -27,6 +27,19 @@ from app.workers.tasks import enqueue_page_scan
 router = APIRouter(tags=["scans"])
 
 
+def _change_response(db, change) -> ChangeResponse:
+    resp = ChangeResponse.model_validate(change)
+    try:
+        from app.models.snapshot import Snapshot
+        from app.services.screenshot import screenshot_url_for_snapshot
+
+        snap = db.scalar(select(Snapshot).where(Snapshot.id == change.current_snapshot_id))
+        resp.screenshot_url = screenshot_url_for_snapshot(snap)
+    except Exception:
+        pass
+    return resp
+
+
 def _dispatch_pages(pages: List[TrackedPage], user_id: int) -> ScanDispatchResponse:
     items: List[PageScanItem] = []
     for page in pages:
@@ -154,7 +167,7 @@ def list_changes(
     changes = db.scalars(
         stmt.order_by(Change.detected_at.desc(), Change.id.desc())
     ).all()
-    return [ChangeResponse.model_validate(item) for item in changes]
+    return [_change_response(db, item) for item in changes]
 
 
 @router.get("/api/changes/{change_id}", response_model=ChangeResponse)
@@ -175,7 +188,7 @@ def get_change(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Change not found.",
         )
-    return ChangeResponse.model_validate(change)
+    return _change_response(db, change)
 
 
 @router.post(
