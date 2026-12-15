@@ -6,8 +6,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
-# Ensure backend/app is importable from repo root
-BACKEND_DIR = Path(__file__).resolve().parent.parent / "backend"
+# Ensure backend/app and backend/tests are importable from backend/ or repo root
+BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 

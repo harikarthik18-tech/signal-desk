@@ -5,10 +5,10 @@
    ```bash
    ./infra/nginx/generate-self-signed-cert.sh
    ```
-2. Set `JWT_SECRET_KEY` and DB/MinIO credentials in `.env` (see `.env.example`).
+2. Copy `backend/.env.example` to `backend/.env` and set `JWT_SECRET_KEY` and DB/MinIO credentials.
 3. Start services with 2+ API instances, scalable Celery workers, and 1 APScheduler:
    ```bash
-   docker compose -f infra/docker-compose.prod.yml --profile monitoring up -d --build --scale worker=2
+   docker compose --env-file backend/.env -f infra/docker-compose.prod.yml --profile monitoring up -d --build --scale worker=2
    ```
 4. Run Alembic migrations against the primary database:
    ```bash

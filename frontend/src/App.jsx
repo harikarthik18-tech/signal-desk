@@ -31,7 +31,7 @@ export function AuthenticatedShell() {
 
   if (initializing) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 p-6">
+      <div className="flex min-h-screen items-center justify-center bg-primary-bg p-6">
         <LoadingState message="Restoring your session..." />
       </div>
     );

@@ -48,7 +48,7 @@ def test_json_log_formatter_emits_valid_json() -> None:
 def test_alembic_initial_migration_upgrade_and_downgrade(
     tmp_path: Path, monkeypatch
 ) -> None:
-    backend_dir = Path(__file__).resolve().parent.parent / "backend"
+    backend_dir = Path(__file__).resolve().parent.parent
     db_file = tmp_path / "alembic_check.db"
     db_url = f"sqlite:///{db_file}"
 
@@ -84,3 +84,12 @@ def test_alembic_initial_migration_upgrade_and_downgrade(
         engine.dispose()
     finally:
         get_settings.cache_clear()
+
+
+def test_settings_parses_env_example_cors_origins() -> None:
+    from app.core.config import Settings
+
+    env_example = Path(__file__).resolve().parent.parent / ".env.example"
+    cfg = Settings(_env_file=env_example)
+    assert "http://localhost:5173" in cfg.cors_origins
+    assert "http://127.0.0.1:5173" in cfg.cors_origins

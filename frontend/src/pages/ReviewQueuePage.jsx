@@ -73,11 +73,13 @@ export function ReviewQueuePage({ onReviewed }) {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-white sm:text-2xl">Review Queue</h1>
-          <p className="text-sm text-slate-400">
+    <div className="flex min-w-0 flex-1 flex-col gap-4 sm:gap-5">
+      <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold tracking-tight text-dark sm:text-2xl">
+            Review Queue
+          </h1>
+          <p className="text-xs text-text/75 sm:text-sm">
             Verify evidence quotes and approve, edit, or reject findings before reporting.
           </p>
         </div>
@@ -85,7 +87,7 @@ export function ReviewQueuePage({ onReviewed }) {
           type="button"
           onClick={loadReviews}
           disabled={loading}
-          className="inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 sm:self-auto"
+          className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-beige bg-secondary-bg px-3 py-2 text-xs font-medium text-text transition hover:bg-light-sand sm:self-auto"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           Refresh
@@ -93,7 +95,7 @@ export function ReviewQueuePage({ onReviewed }) {
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex shrink-0 flex-wrap gap-2">
         {FILTERS.map((tab) => (
           <button
             key={tab.id}
@@ -101,8 +103,8 @@ export function ReviewQueuePage({ onReviewed }) {
             onClick={() => setFilter(tab.id)}
             className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
               filter === tab.id
-                ? "bg-indigo-600 text-white"
-                : "border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800"
+                ? "bg-primary text-secondary-bg shadow-xs"
+                : "border border-beige bg-secondary-bg text-text hover:bg-light-sand"
             }`}
           >
             {tab.label}
@@ -132,33 +134,33 @@ export function ReviewQueuePage({ onReviewed }) {
             return (
               <article
                 key={item.insight_id}
-                className="rounded-xl border border-slate-800 bg-slate-900/75 p-4 sm:p-6"
+                className="rounded-xl border border-beige bg-secondary-bg p-4 sm:p-6"
               >
                 {/* Header */}
-                <div className="flex flex-col gap-2 border-b border-slate-800 pb-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex flex-col gap-2 border-b border-beige pb-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-base font-bold text-white">
+                      <span className="text-base font-bold text-dark">
                         {item.competitor_name}
                       </span>
-                      <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">
+                      <span className="rounded border border-beige bg-light-sand/70 px-2 py-0.5 text-[11px] text-dark">
                         {item.page_type}
                       </span>
                       {item.category && (
-                        <span className="rounded bg-indigo-500/20 px-2 py-0.5 text-[11px] text-indigo-300">
+                        <span className="rounded bg-primary/15 px-2 py-0.5 text-[11px] font-medium text-primary">
                           {item.category}
                         </span>
                       )}
                       {item.importance && (
-                        <span className="rounded bg-purple-500/20 px-2 py-0.5 text-[11px] uppercase text-purple-300">
+                        <span className="rounded bg-primary px-2 py-0.5 text-[11px] font-medium uppercase text-secondary-bg">
                           {item.importance}
                         </span>
                       )}
                       <span
-                        className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium ${
+                        className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium ${
                           item.is_verified
-                            ? "bg-emerald-500/20 text-emerald-300"
-                            : "bg-amber-500/20 text-amber-300"
+                            ? "border-primary/30 bg-primary/10 text-primary"
+                            : "border-beige bg-light-sand text-dark"
                         }`}
                       >
                         {item.is_verified ? (
@@ -169,7 +171,7 @@ export function ReviewQueuePage({ onReviewed }) {
                         {item.is_verified ? "Verified quote" : "Unverified"}
                       </span>
                       {item.analysis_status !== "analyzed" && (
-                        <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-amber-200">
+                        <span className="rounded border border-beige bg-light-sand px-2 py-0.5 text-[11px] text-dark">
                           {item.analysis_status}
                         </span>
                       )}
@@ -179,15 +181,15 @@ export function ReviewQueuePage({ onReviewed }) {
                       href={item.source_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex max-w-full items-center gap-1 text-xs text-indigo-400 hover:text-indigo-300"
+                      className="inline-flex max-w-full min-w-0 items-center gap-1 text-xs text-primary hover:text-dark"
                     >
                       <span className="truncate">{item.source_url}</span>
                       <ExternalLink className="h-3 w-3 shrink-0" />
                     </a>
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs text-slate-400">
-                    <span className="rounded-full border border-slate-700 px-2.5 py-0.5 capitalize text-slate-200">
+                  <div className="flex items-center gap-2 text-xs text-text/70">
+                    <span className="rounded-full border border-beige bg-primary-bg px-2.5 py-0.5 font-medium capitalize text-dark">
                       {item.decision}
                     </span>
                     <span>{new Date(item.detected_at).toLocaleString()}</span>
@@ -197,36 +199,36 @@ export function ReviewQueuePage({ onReviewed }) {
                 {/* Summary & Evidence Quote */}
                 <div className="mt-4 space-y-3">
                   <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-text/65">
                       Summary
                     </div>
-                    <p className="mt-1 text-sm leading-relaxed text-slate-100">
+                    <p className="mt-1 text-sm leading-relaxed text-text">
                       {displayedSummary}
                     </p>
                   </div>
 
                   {item.evidence_quote && (
-                    <blockquote className="flex items-start gap-2 rounded-lg border-l-4 border-indigo-500 bg-slate-950/70 p-3 text-xs text-slate-200">
-                      <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                    <blockquote className="flex items-start gap-2 rounded-lg border border-beige border-l-4 border-l-primary bg-primary-bg/80 p-3 text-xs text-text">
+                      <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
                       <span>“{item.evidence_quote}”</span>
                     </blockquote>
                   )}
 
                   {/* Before / After Comparison */}
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    <div className="rounded-lg border border-rose-500/20 bg-rose-950/20 p-3">
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-rose-300">
+                    <div className="rounded-lg border border-primary/30 bg-primary/5 p-3">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-primary">
                         Before
                       </div>
-                      <pre className="mt-1.5 whitespace-pre-wrap break-words font-mono text-xs text-rose-100/90">
+                      <pre className="mt-1.5 whitespace-pre-wrap break-words font-mono text-xs text-text">
                         {item.before_text || "(none removed)"}
                       </pre>
                     </div>
-                    <div className="rounded-lg border border-emerald-500/20 bg-emerald-950/20 p-3">
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
+                    <div className="rounded-lg border border-beige bg-light-sand/45 p-3">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-dark">
                         After
                       </div>
-                      <pre className="mt-1.5 whitespace-pre-wrap break-words font-mono text-xs text-emerald-100/90">
+                      <pre className="mt-1.5 whitespace-pre-wrap break-words font-mono text-xs text-text">
                         {item.after_text || "(none added)"}
                       </pre>
                     </div>
@@ -235,20 +237,20 @@ export function ReviewQueuePage({ onReviewed }) {
 
                 {/* Edit Drawer */}
                 {isEditing && (
-                  <div className="mt-4 space-y-3 rounded-lg border border-indigo-500/30 bg-slate-950/80 p-4">
+                  <div className="mt-4 space-y-3 rounded-lg border border-primary/35 bg-primary-bg p-4">
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                      <label className="mb-1 block text-xs font-medium text-text">
                         Edited summary
                       </label>
                       <textarea
                         rows={3}
                         value={editedText}
                         onChange={(e) => setEditedText(e.target.value)}
-                        className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                        className="w-full rounded-lg border border-beige bg-secondary-bg p-2.5 text-sm text-text focus:border-primary focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                      <label className="mb-1 block text-xs font-medium text-text">
                         Reviewer notes (optional)
                       </label>
                       <input
@@ -256,7 +258,7 @@ export function ReviewQueuePage({ onReviewed }) {
                         value={editNotes}
                         onChange={(e) => setEditNotes(e.target.value)}
                         placeholder="Why this edit was made..."
-                        className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                        className="w-full rounded-lg border border-beige bg-secondary-bg px-3 py-2 text-sm text-text placeholder-text/50 focus:border-primary focus:outline-none"
                       />
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -270,7 +272,7 @@ export function ReviewQueuePage({ onReviewed }) {
                             notes: editNotes.trim() || undefined,
                           })
                         }
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-secondary-bg transition hover:bg-primary/90 disabled:opacity-50"
                       >
                         <Check className="h-3.5 w-3.5" />
                         Save & Approve
@@ -278,7 +280,7 @@ export function ReviewQueuePage({ onReviewed }) {
                       <button
                         type="button"
                         onClick={() => setEditingId(null)}
-                        className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800"
+                        className="rounded-lg border border-beige bg-secondary-bg px-3 py-2 text-xs font-medium text-text transition hover:bg-light-sand"
                       >
                         Cancel
                       </button>
@@ -288,14 +290,14 @@ export function ReviewQueuePage({ onReviewed }) {
 
                 {/* Decision Buttons */}
                 {!isEditing && (
-                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-4">
+                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-beige pt-4">
                     <button
                       type="button"
                       disabled={isBusy}
                       onClick={() =>
                         submitDecision(item.insight_id, { decision: "approved" })
                       }
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-secondary-bg transition hover:bg-primary/90 disabled:opacity-50"
                     >
                       <Check className="h-3.5 w-3.5" />
                       Approve
@@ -304,7 +306,7 @@ export function ReviewQueuePage({ onReviewed }) {
                       type="button"
                       disabled={isBusy}
                       onClick={() => startEdit(item)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-700 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-beige bg-light-sand/65 px-3.5 py-2 text-xs font-semibold text-dark transition hover:bg-light-sand disabled:opacity-50"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                       Edit
@@ -315,7 +317,7 @@ export function ReviewQueuePage({ onReviewed }) {
                       onClick={() =>
                         submitDecision(item.insight_id, { decision: "rejected" })
                       }
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-950/50 px-3.5 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-900/60 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-3.5 py-2 text-xs font-semibold text-primary transition hover:bg-primary/20 disabled:opacity-50"
                     >
                       <X className="h-3.5 w-3.5" />
                       Reject
@@ -325,11 +327,11 @@ export function ReviewQueuePage({ onReviewed }) {
 
                 {/* Reviewer Audit Trail */}
                 {(item.reviewer_name || item.original_ai_text) && (
-                  <div className="mt-4 space-y-1 rounded-lg bg-slate-950/60 p-3 text-xs text-slate-400">
+                  <div className="mt-4 space-y-1 rounded-lg border border-beige bg-primary-bg/70 p-3 text-xs text-text/75">
                     {item.reviewer_name && (
                       <div>
                         Reviewed by{" "}
-                        <span className="font-medium text-slate-200">
+                        <span className="font-semibold text-dark">
                           {item.reviewer_name}
                         </span>
                         {item.reviewed_at && (
@@ -339,7 +341,7 @@ export function ReviewQueuePage({ onReviewed }) {
                     )}
                     {item.original_ai_text && (
                       <div>
-                        <span className="font-medium text-slate-300">
+                        <span className="font-semibold text-dark">
                           Original AI text:
                         </span>{" "}
                         {item.original_ai_text}

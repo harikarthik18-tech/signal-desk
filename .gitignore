@@ -3,12 +3,22 @@ __pycache__/
 *.py[cod]
 *$py.class
 .venv/
+backend/.venv/
 venv/
 .pytest_cache/
+backend/.pytest_cache/
 *.egg-info/
 
 # Environment & local databases
 .env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
 *.db
 *.sqlite
 *.sqlite3
@@ -16,6 +26,7 @@ venv/
 # Node / Frontend
 frontend/node_modules/
 frontend/dist/
+frontend/coverage/
 
 # Logs & artifacts
 *.log

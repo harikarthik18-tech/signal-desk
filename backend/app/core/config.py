@@ -1,8 +1,10 @@
 from functools import lru_cache
-from typing import List
+import json
+from pathlib import Path
+from typing import Annotated, List
 
 from pydantic import field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 _DEV_DEFAULT_JWT_SECRET = "dev-only-insecure-secret-change-in-production"
@@ -29,7 +31,12 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
 
-    cors_origins: List[str] = ["http://localhost:5173", "http://localhost:3000"]
+    cors_origins: Annotated[List[str], NoDecode] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ]
 
     # Page collection (Phase 2)
     fetcher_user_agent: str = "SignalDeskBot/1.0 (+https://signaldesk.ai)"
@@ -87,7 +94,7 @@ class Settings(BaseSettings):
         return self.celery_result_backend or self.redis_url
 
     model_config = SettingsConfigDict(
-        env_file=(".env", "../.env"),
+        env_file=(".env", str(Path(__file__).resolve().parents[2] / ".env")),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -96,7 +103,12 @@ class Settings(BaseSettings):
     @classmethod
     def parse_cors_origins(cls, value: object) -> List[str]:
         if isinstance(value, str):
-            return [item.strip() for item in value.split(",") if item.strip()]
+            stripped = value.strip()
+            if stripped.startswith("["):
+                parsed = json.loads(stripped)
+                if isinstance(parsed, list):
+                    return [str(item).strip() for item in parsed if str(item).strip()]
+            return [item.strip() for item in stripped.split(",") if item.strip()]
         if isinstance(value, list):
             return [str(item) for item in value]
         return []

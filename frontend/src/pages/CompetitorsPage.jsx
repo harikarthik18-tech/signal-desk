@@ -202,10 +202,12 @@ export function CompetitorsPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-white sm:text-2xl">Competitors</h1>
-        <p className="text-sm text-slate-400">
+    <div className="flex min-w-0 flex-1 flex-col gap-4 sm:gap-5">
+      <div className="shrink-0">
+        <h1 className="text-xl font-bold tracking-tight text-dark sm:text-2xl">
+          Competitors
+        </h1>
+        <p className="text-xs text-text/75 sm:text-sm">
           Add competitors and public URLs to monitor for pricing and product updates.
         </p>
       </div>
@@ -213,283 +215,289 @@ export function CompetitorsPage() {
       <ErrorBanner message={error} onRetry={loadCompetitors} />
 
       {notice && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-200">
+        <div className="shrink-0 rounded-xl border border-primary/35 bg-light-sand/65 px-4 py-3 text-sm font-medium text-dark">
           {notice}
         </div>
       )}
 
-      {/* Add Competitor Form */}
-      <form
-        onSubmit={handleCreateCompetitor}
-        className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5"
-      >
-        <h2 className="text-sm font-semibold text-white">Add Competitor</h2>
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <input
-            type="text"
-            required
-            placeholder="Competitor name (e.g. Acme Cloud)"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
-          />
-          <input
-            type="text"
-            placeholder="Domain (e.g. acme.com)"
-            value={domain}
-            onChange={(e) => setDomain(e.target.value)}
-            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
-          />
-          <input
-            type="text"
-            placeholder="Short note (optional)"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={creatingComp}
-          className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+      <div className="grid grid-cols-1 gap-5 xl:flex-1 xl:grid-cols-12">
+        {/* Add Competitor Form */}
+        <form
+          onSubmit={handleCreateCompetitor}
+          className="min-w-0 rounded-xl border border-beige bg-secondary-bg p-4 sm:p-5 xl:col-span-4 xl:self-start"
         >
-          {creatingComp ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          <h2 className="text-sm font-semibold text-dark">Add Competitor</h2>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3 xl:grid-cols-1">
+            <input
+              type="text"
+              required
+              placeholder="Competitor name (e.g. Acme Cloud)"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full min-w-0 rounded-lg border border-beige bg-primary-bg px-3 py-2 text-sm text-text placeholder-text/50 focus:border-primary focus:outline-none"
+            />
+            <input
+              type="text"
+              placeholder="Domain (e.g. acme.com)"
+              value={domain}
+              onChange={(e) => setDomain(e.target.value)}
+              className="w-full min-w-0 rounded-lg border border-beige bg-primary-bg px-3 py-2 text-sm text-text placeholder-text/50 focus:border-primary focus:outline-none"
+            />
+            <input
+              type="text"
+              placeholder="Short note (optional)"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="w-full min-w-0 rounded-lg border border-beige bg-primary-bg px-3 py-2 text-sm text-text placeholder-text/50 focus:border-primary focus:outline-none"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={creatingComp}
+            className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-secondary-bg transition hover:bg-primary/90 disabled:opacity-50"
+          >
+            {creatingComp ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Plus className="h-3.5 w-3.5" />
+            )}
+            Add Competitor
+          </button>
+        </form>
+
+        {/* Competitor List */}
+        <div className="flex min-w-0 flex-col xl:col-span-8">
+          {loading && competitors.length === 0 ? (
+            <LoadingState message="Loading competitors..." />
+          ) : competitors.length === 0 ? (
+            <EmptyState
+              title="No competitors tracked yet"
+              description="Add your first competitor above, then attach public pricing, changelog, or docs URLs."
+            />
           ) : (
-            <Plus className="h-3.5 w-3.5" />
-          )}
-          Add Competitor
-        </button>
-      </form>
+            <div className="space-y-4">
+              {competitors.map((comp) => {
+                const draft = getDraft(comp.id);
+                const isEditing = editingCompId === comp.id;
 
-      {/* Competitor List */}
-      {loading && competitors.length === 0 ? (
-        <LoadingState message="Loading competitors..." />
-      ) : competitors.length === 0 ? (
-        <EmptyState
-          title="No competitors tracked yet"
-          description="Add your first competitor above, then attach public pricing, changelog, or docs URLs."
-        />
-      ) : (
-        <div className="space-y-4">
-          {competitors.map((comp) => {
-            const draft = getDraft(comp.id);
-            const isEditing = editingCompId === comp.id;
-
-            return (
-              <section
-                key={comp.id}
-                className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5"
-              >
-                <div className="flex flex-col gap-3 border-b border-slate-800 pb-4 sm:flex-row sm:items-start sm:justify-between">
-                  {isEditing ? (
-                    <div className="flex flex-1 flex-wrap gap-2">
-                      <input
-                        type="text"
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                        className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-white"
-                      />
-                      <input
-                        type="text"
-                        value={editDomain}
-                        onChange={(e) => setEditDomain(e.target.value)}
-                        placeholder="Domain"
-                        className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-white"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleSaveCompetitor(comp.id)}
-                        className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
-                      >
-                        Save
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingCompId(null)}
-                        className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-bold text-white">{comp.name}</h3>
-                        {comp.domain && (
-                          <span className="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300">
-                            {comp.domain}
-                          </span>
-                        )}
-                      </div>
-                      {comp.description && (
-                        <p className="mt-1 text-xs text-slate-400">{comp.description}</p>
-                      )}
-                    </div>
-                  )}
-
-                  {!isEditing && (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingCompId(comp.id);
-                          setEditName(comp.name);
-                          setEditDomain(comp.domain || "");
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteCompetitor(comp.id)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 px-2.5 py-1.5 text-xs text-rose-300 hover:bg-rose-950/60"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Delete
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Add Page URL */}
-                <form
-                  onSubmit={(e) => handleAddPage(e, comp.id)}
-                  className="mt-4 flex flex-col gap-2 sm:flex-row"
-                >
-                  <input
-                    type="url"
-                    required
-                    placeholder="https://competitor.com/pricing"
-                    value={draft.url}
-                    onChange={(e) => setDraft(comp.id, { url: e.target.value })}
-                    className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
-                  />
-                  <select
-                    aria-label="Page type"
-                    value={draft.page_type}
-                    onChange={(e) => setDraft(comp.id, { page_type: e.target.value })}
-                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                return (
+                  <section
+                    key={comp.id}
+                    className="rounded-xl border border-beige bg-secondary-bg p-4 sm:p-5"
                   >
-                    <option value="pricing">pricing</option>
-                    <option value="changelog">changelog</option>
-                    <option value="product">product</option>
-                    <option value="docs">docs</option>
-                    <option value="general">general</option>
-                  </select>
-                  <button
-                    type="submit"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-700"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Add URL
-                  </button>
-                </form>
-
-                {/* Tracked Pages List */}
-                {comp.tracked_pages.length === 0 ? (
-                  <p className="mt-3 text-xs text-slate-500">
-                    No tracked URLs added yet for {comp.name}.
-                  </p>
-                ) : (
-                  <ul className="mt-4 divide-y divide-slate-800/80 rounded-lg border border-slate-800 bg-slate-950/50">
-                    {comp.tracked_pages.map((page) => {
-                      const isBusy = busyPageId === page.id;
-                      return (
-                        <li
-                          key={page.id}
-                          className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between"
-                        >
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="rounded bg-indigo-500/20 px-2 py-0.5 text-[11px] font-medium text-indigo-300">
-                                {page.page_type}
+                    <div className="flex flex-col gap-3 border-b border-beige pb-4 sm:flex-row sm:items-start sm:justify-between">
+                      {isEditing ? (
+                        <div className="flex flex-1 flex-wrap gap-2">
+                          <input
+                            type="text"
+                            value={editName}
+                            onChange={(e) => setEditName(e.target.value)}
+                            className="rounded-lg border border-beige bg-primary-bg px-3 py-1.5 text-sm text-text focus:border-primary focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={editDomain}
+                            onChange={(e) => setEditDomain(e.target.value)}
+                            placeholder="Domain"
+                            className="rounded-lg border border-beige bg-primary-bg px-3 py-1.5 text-sm text-text focus:border-primary focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSaveCompetitor(comp.id)}
+                            className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-secondary-bg transition hover:bg-primary/90"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingCompId(null)}
+                            className="rounded-lg border border-beige bg-primary-bg px-3 py-1.5 text-xs text-text transition hover:bg-light-sand"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-base font-bold text-dark">{comp.name}</h3>
+                            {comp.domain && (
+                              <span className="rounded border border-beige bg-light-sand/70 px-2 py-0.5 text-xs text-dark">
+                                {comp.domain}
                               </span>
-                              <span
-                                className={`rounded px-2 py-0.5 text-[11px] font-medium ${
-                                  page.last_status === "ok"
-                                    ? "bg-emerald-500/20 text-emerald-300"
-                                    : page.last_status
-                                    ? "bg-amber-500/20 text-amber-300"
-                                    : "bg-slate-800 text-slate-400"
-                                }`}
-                              >
-                                {page.last_status || "not scanned"}
-                              </span>
-                              {!page.is_active && (
-                                <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-400">
-                                  paused
-                                </span>
-                              )}
-                            </div>
-                            <a
-                              href={page.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex max-w-full items-center gap-1 text-xs text-slate-200 hover:text-indigo-300"
-                            >
-                              <span className="truncate">{page.url}</span>
-                              <ExternalLink className="h-3 w-3 shrink-0" />
-                            </a>
-                            {page.last_warning && (
-                              <p className="text-xs text-amber-300">{page.last_warning}</p>
                             )}
                           </div>
+                          {comp.description && (
+                            <p className="mt-1 text-xs text-text/70">{comp.description}</p>
+                          )}
+                        </div>
+                      )}
 
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleCollectNow(page.id)}
-                              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+                      {!isEditing && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingCompId(comp.id);
+                              setEditName(comp.name);
+                              setEditDomain(comp.domain || "");
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-beige bg-primary-bg px-2.5 py-1.5 text-xs font-medium text-text transition hover:bg-light-sand"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCompetitor(comp.id)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-primary/35 bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary transition hover:bg-primary/20"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Add Page URL */}
+                    <form
+                      onSubmit={(e) => handleAddPage(e, comp.id)}
+                      className="mt-4 flex flex-col gap-2 sm:flex-row"
+                    >
+                      <input
+                        type="url"
+                        required
+                        placeholder="https://competitor.com/pricing"
+                        value={draft.url}
+                        onChange={(e) => setDraft(comp.id, { url: e.target.value })}
+                        className="flex-1 rounded-lg border border-beige bg-primary-bg px-3 py-2 text-sm text-text placeholder-text/50 focus:border-primary focus:outline-none"
+                      />
+                      <select
+                        aria-label="Page type"
+                        value={draft.page_type}
+                        onChange={(e) => setDraft(comp.id, { page_type: e.target.value })}
+                        className="rounded-lg border border-beige bg-primary-bg px-3 py-2 text-sm text-text focus:border-primary focus:outline-none"
+                      >
+                        <option value="pricing">pricing</option>
+                        <option value="changelog">changelog</option>
+                        <option value="product">product</option>
+                        <option value="docs">docs</option>
+                        <option value="general">general</option>
+                      </select>
+                      <button
+                        type="submit"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-dark px-3.5 py-2 text-xs font-semibold text-secondary-bg transition hover:bg-primary"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Add URL
+                      </button>
+                    </form>
+
+                    {/* Tracked Pages List */}
+                    {comp.tracked_pages.length === 0 ? (
+                      <p className="mt-3 text-xs text-text/65">
+                        No tracked URLs added yet for {comp.name}.
+                      </p>
+                    ) : (
+                      <ul className="mt-4 divide-y divide-beige rounded-lg border border-beige bg-primary-bg/70">
+                        {comp.tracked_pages.map((page) => {
+                          const isBusy = busyPageId === page.id;
+                          return (
+                            <li
+                              key={page.id}
+                              className="flex min-w-0 flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between"
                             >
-                              <Download className="h-3 w-3" />
-                              Fetch
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleScanPage(page.id)}
-                              className="inline-flex items-center gap-1 rounded-md bg-indigo-600/80 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
-                            >
-                              <Play className="h-3 w-3" />
-                              Scan
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleTogglePageActive(page)}
-                              title={page.is_active ? "Pause tracking" : "Resume tracking"}
-                              className="inline-flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50"
-                            >
-                              {page.is_active ? (
-                                <PauseCircle className="h-3.5 w-3.5" />
-                              ) : (
-                                <PlayCircle className="h-3.5 w-3.5" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleDeletePage(page.id)}
-                              aria-label={`Delete ${page.url}`}
-                              className="inline-flex items-center rounded-md border border-rose-500/30 px-2 py-1 text-xs text-rose-300 hover:bg-rose-950/60 disabled:opacity-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </section>
-            );
-          })}
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="rounded bg-primary/15 px-2 py-0.5 text-[11px] font-medium text-primary">
+                                    {page.page_type}
+                                  </span>
+                                  <span
+                                    className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
+                                      page.last_status === "ok"
+                                        ? "border-primary/30 bg-primary/10 text-primary"
+                                        : page.last_status
+                                        ? "border-primary/40 bg-light-sand text-dark"
+                                        : "border-beige bg-secondary-bg text-text/70"
+                                    }`}
+                                  >
+                                    {page.last_status || "not scanned"}
+                                  </span>
+                                  {!page.is_active && (
+                                    <span className="rounded border border-beige bg-light-sand px-2 py-0.5 text-[11px] text-text/80">
+                                      paused
+                                    </span>
+                                  )}
+                                </div>
+                                <a
+                                  href={page.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex max-w-full min-w-0 items-center gap-1 text-xs text-text hover:text-primary"
+                                >
+                                  <span className="truncate">{page.url}</span>
+                                  <ExternalLink className="h-3 w-3 shrink-0" />
+                                </a>
+                                {page.last_warning && (
+                                  <p className="break-words text-xs font-medium text-primary">
+                                    {page.last_warning}
+                                  </p>
+                                )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleCollectNow(page.id)}
+                                  className="inline-flex items-center gap-1 rounded-md border border-beige bg-secondary-bg px-2.5 py-1 text-xs font-medium text-text transition hover:bg-light-sand disabled:opacity-50"
+                                >
+                                  <Download className="h-3 w-3" />
+                                  Fetch
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleScanPage(page.id)}
+                                  className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-xs font-semibold text-secondary-bg transition hover:bg-primary/90 disabled:opacity-50"
+                                >
+                                  <Play className="h-3 w-3" />
+                                  Scan
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleTogglePageActive(page)}
+                                  title={page.is_active ? "Pause tracking" : "Resume tracking"}
+                                  className="inline-flex items-center gap-1 rounded-md border border-beige bg-secondary-bg px-2 py-1 text-xs text-text transition hover:bg-light-sand disabled:opacity-50"
+                                >
+                                  {page.is_active ? (
+                                    <PauseCircle className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <PlayCircle className="h-3.5 w-3.5" />
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleDeletePage(page.id)}
+                                  aria-label={`Delete ${page.url}`}
+                                  className="inline-flex items-center rounded-md border border-primary/35 bg-primary/10 px-2 py-1 text-xs text-primary transition hover:bg-primary/20 disabled:opacity-50"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

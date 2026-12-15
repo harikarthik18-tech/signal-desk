@@ -31,21 +31,21 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-950 px-4 py-10">
-      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/90 p-6 shadow-2xl sm:p-8">
+    <div className="flex min-h-screen items-center justify-center bg-primary-bg px-4 py-10 text-text">
+      <div className="w-full max-w-md rounded-2xl border border-beige bg-secondary-bg p-6 shadow-xl sm:p-8">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-secondary-bg shadow-sm">
             <Radar className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-lg font-bold text-white">SignalDesk AI</h1>
-            <p className="text-xs text-slate-400">
+            <h1 className="text-lg font-bold text-dark">SignalDesk AI</h1>
+            <p className="text-xs text-text/70">
               Competitor intelligence for founders
             </p>
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 rounded-lg bg-slate-950 p-1">
+        <div className="mt-6 grid grid-cols-2 rounded-lg border border-beige bg-light-sand/60 p-1">
           <button
             type="button"
             onClick={() => {
@@ -54,8 +54,8 @@ export function LoginPage() {
             }}
             className={`rounded-md py-2 text-xs font-semibold transition ${
               mode === "login"
-                ? "bg-indigo-600 text-white"
-                : "text-slate-400 hover:text-slate-200"
+                ? "bg-primary text-secondary-bg shadow-xs"
+                : "text-text/75 hover:bg-light-sand hover:text-dark"
             }`}
           >
             Sign in
@@ -68,8 +68,8 @@ export function LoginPage() {
             }}
             className={`rounded-md py-2 text-xs font-semibold transition ${
               mode === "register"
-                ? "bg-indigo-600 text-white"
-                : "text-slate-400 hover:text-slate-200"
+                ? "bg-primary text-secondary-bg shadow-xs"
+                : "text-text/75 hover:bg-light-sand hover:text-dark"
             }`}
           >
             Create account
@@ -83,19 +83,19 @@ export function LoginPage() {
             <div>
               <label
                 htmlFor="auth-fullname"
-                className="mb-1.5 block text-xs font-medium text-slate-300"
+                className="mb-1.5 block text-xs font-medium text-text"
               >
                 Full name
               </label>
               <div className="relative">
-                <User className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+                <User className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-text/55" />
                 <input
                   id="auth-fullname"
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Ada Lovelace"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pl-9 pr-3 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                  className="w-full rounded-lg border border-beige bg-primary-bg py-2 pl-9 pr-3 text-sm text-text placeholder-text/50 focus:border-primary focus:outline-none"
                 />
               </div>
             </div>
@@ -104,12 +104,12 @@ export function LoginPage() {
           <div>
             <label
               htmlFor="auth-email"
-              className="mb-1.5 block text-xs font-medium text-slate-300"
+              className="mb-1.5 block text-xs font-medium text-text"
             >
               Email
             </label>
             <div className="relative">
-              <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+              <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-text/55" />
               <input
                 id="auth-email"
                 type="email"
@@ -117,7 +117,7 @@ export function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="founder@company.com"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pl-9 pr-3 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-lg border border-beige bg-primary-bg py-2 pl-9 pr-3 text-sm text-text placeholder-text/50 focus:border-primary focus:outline-none"
               />
             </div>
           </div>
@@ -125,12 +125,12 @@ export function LoginPage() {
           <div>
             <label
               htmlFor="auth-password"
-              className="mb-1.5 block text-xs font-medium text-slate-300"
+              className="mb-1.5 block text-xs font-medium text-text"
             >
               Password
             </label>
             <div className="relative">
-              <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+              <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-text/55" />
               <input
                 id="auth-password"
                 type="password"
@@ -139,7 +139,7 @@ export function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={mode === "register" ? "At least 8 characters" : "••••••••"}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pl-9 pr-3 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-lg border border-beige bg-primary-bg py-2 pl-9 pr-3 text-sm text-text placeholder-text/50 focus:border-primary focus:outline-none"
               />
             </div>
           </div>
@@ -147,7 +147,7 @@ export function LoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-secondary-bg transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             {mode === "login" ? "Sign in" : "Create account"}

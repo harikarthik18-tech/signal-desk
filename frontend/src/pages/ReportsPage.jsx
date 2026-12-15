@@ -79,11 +79,13 @@ export function ReportsPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-white sm:text-2xl">Reports</h1>
-          <p className="text-sm text-slate-400">
+    <div className="flex min-w-0 flex-1 flex-col gap-4 sm:gap-5">
+      <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold tracking-tight text-dark sm:text-2xl">
+            Reports
+          </h1>
+          <p className="text-xs text-text/75 sm:text-sm">
             Generate PDF briefs containing only founder-approved findings, grouped by competitor.
           </p>
         </div>
@@ -91,7 +93,7 @@ export function ReportsPage() {
           type="button"
           onClick={loadData}
           disabled={loading}
-          className="inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 sm:self-auto"
+          className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-beige bg-secondary-bg px-3 py-2 text-xs font-medium text-text transition hover:bg-light-sand sm:self-auto"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           Refresh
@@ -101,98 +103,104 @@ export function ReportsPage() {
       <ErrorBanner message={error} onRetry={loadData} />
 
       {notice && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-200">
+        <div className="shrink-0 rounded-xl border border-primary/35 bg-light-sand/65 px-4 py-3 text-sm font-medium text-dark">
           {notice}
         </div>
       )}
 
-      <form
-        onSubmit={handleGenerate}
-        className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5"
-      >
-        <h2 className="text-sm font-semibold text-white">
-          Generate PDF Report (Approved Findings Only)
-        </h2>
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Report title (optional)"
-            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none sm:col-span-2"
-          />
-          <select
-            aria-label="Filter by competitor"
-            value={competitorId}
-            onChange={(e) => setCompetitorId(e.target.value)}
-            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
-          >
-            <option value="">All competitors</option>
-            {competitors.map((comp) => (
-              <option key={comp.id} value={comp.id}>
-                {comp.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <button
-          type="submit"
-          disabled={generating}
-          className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+      <div className="grid grid-cols-1 gap-5 xl:flex-1 xl:grid-cols-12">
+        <form
+          onSubmit={handleGenerate}
+          className="min-w-0 rounded-xl border border-beige bg-secondary-bg p-4 sm:p-5 xl:col-span-4 xl:self-start"
         >
-          {generating ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Plus className="h-3.5 w-3.5" />
-          )}
-          {generating ? "Generating PDF..." : "Generate PDF"}
-        </button>
-      </form>
-
-      {loading && reports.length === 0 ? (
-        <LoadingState message="Loading generated reports..." />
-      ) : reports.length === 0 ? (
-        <EmptyState
-          title="No PDF reports generated yet"
-          description="Approve findings in the Review Queue, then generate your first competitor intelligence PDF."
-        />
-      ) : (
-        <div className="divide-y divide-slate-800 rounded-xl border border-slate-800 bg-slate-900/70">
-          {reports.map((report) => (
-            <div
-              key={report.id}
-              className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+          <h2 className="text-sm font-semibold text-dark">
+            Generate PDF Report (Approved Findings Only)
+          </h2>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3 xl:grid-cols-1">
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Report title (optional)"
+              className="w-full min-w-0 rounded-lg border border-beige bg-primary-bg px-3 py-2 text-sm text-text placeholder-text/50 focus:border-primary focus:outline-none sm:col-span-2 xl:col-span-1"
+            />
+            <select
+              aria-label="Filter by competitor"
+              value={competitorId}
+              onChange={(e) => setCompetitorId(e.target.value)}
+              className="w-full min-w-0 rounded-lg border border-beige bg-primary-bg px-3 py-2 text-sm text-text focus:border-primary focus:outline-none"
             >
-              <div className="flex items-start gap-3">
-                <div className="mt-0.5 rounded-lg bg-indigo-500/15 p-2 text-indigo-300">
-                  <FileText className="h-4 w-4" />
+              <option value="">All competitors</option>
+              {competitors.map((comp) => (
+                <option key={comp.id} value={comp.id}>
+                  {comp.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="submit"
+            disabled={generating}
+            className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-secondary-bg transition hover:bg-primary/90 disabled:opacity-50"
+          >
+            {generating ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Plus className="h-3.5 w-3.5" />
+            )}
+            {generating ? "Generating PDF..." : "Generate PDF"}
+          </button>
+        </form>
+
+        <div className="flex min-w-0 flex-col xl:col-span-8">
+          {loading && reports.length === 0 ? (
+            <LoadingState message="Loading generated reports..." />
+          ) : reports.length === 0 ? (
+            <EmptyState
+              title="No PDF reports generated yet"
+              description="Approve findings in the Review Queue, then generate your first competitor intelligence PDF."
+            />
+          ) : (
+            <div className="divide-y divide-beige rounded-xl border border-beige bg-secondary-bg">
+              {reports.map((report) => (
+                <div
+                  key={report.id}
+                  className="flex min-w-0 flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex min-w-0 items-start gap-3">
+                    <div className="mt-0.5 shrink-0 rounded-lg bg-primary/15 p-2 text-primary">
+                      <FileText className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="truncate text-sm font-semibold text-dark">
+                        {report.title}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-text/70">
+                        {report.finding_count} approved finding
+                        {report.finding_count === 1 ? "" : "s"} ·{" "}
+                        {new Date(report.created_at).toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={downloadingId === report.id}
+                    onClick={() => handleDownload(report)}
+                    className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-beige bg-primary-bg px-3 py-2 text-xs font-semibold text-dark transition hover:bg-light-sand disabled:opacity-50 sm:self-auto"
+                  >
+                    {downloadingId === report.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    Download PDF
+                  </button>
                 </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-white">{report.title}</h3>
-                  <p className="mt-0.5 text-xs text-slate-400">
-                    {report.finding_count} approved finding
-                    {report.finding_count === 1 ? "" : "s"} ·{" "}
-                    {new Date(report.created_at).toLocaleString()}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={downloadingId === report.id}
-                onClick={() => handleDownload(report)}
-                className="inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-700 disabled:opacity-50 sm:self-auto"
-              >
-                {downloadingId === report.id ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Download className="h-3.5 w-3.5" />
-                )}
-                Download PDF
-              </button>
+              ))}
             </div>
-          ))}
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

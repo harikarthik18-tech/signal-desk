@@ -129,7 +129,7 @@ def test_object_storage_snapshot_archival_and_stateless_report_download(
 
 
 def test_backup_and_restore_scripts_roundtrip(tmp_path: Path) -> None:
-    repo_root = Path(__file__).resolve().parent.parent
+    repo_root = Path(__file__).resolve().parent.parent.parent
     backup_script = repo_root / "infra" / "scripts" / "backup.sh"
     restore_script = repo_root / "infra" / "scripts" / "restore.sh"
 
@@ -181,7 +181,7 @@ def test_backup_and_restore_scripts_roundtrip(tmp_path: Path) -> None:
 
 
 def test_production_yaml_and_shell_configs_are_valid() -> None:
-    repo_root = Path(__file__).resolve().parent.parent
+    repo_root = Path(__file__).resolve().parent.parent.parent
     yaml_files = [
         repo_root / "infra" / "docker-compose.prod.yml",
         repo_root / "infra" / "prometheus" / "prometheus.yml",
