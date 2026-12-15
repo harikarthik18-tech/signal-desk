@@ -17,6 +17,7 @@ import {
 
 const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", icon: Home },
+  { id: "studio", label: "AI Studio", icon: Sparkles },
   { id: "competitors", label: "Competitors", icon: Trophy },
   { id: "reviews", label: "Review Queue", icon: Star },
   { id: "reports", label: "Reports", icon: ChartColumn },

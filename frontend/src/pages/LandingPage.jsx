@@ -1,5 +1,25 @@
 import React from "react";
-import { ArrowRight, FileText, Radar, ScanSearch, ShieldCheck } from "lucide-react";
+import {
+  ArrowRight,
+  FileText,
+  Lightbulb,
+  Megaphone,
+  MessageSquareQuote,
+  Presentation,
+  Radar,
+  ScanSearch,
+  ShieldCheck,
+  UserSearch,
+} from "lucide-react";
+
+const STUDIO_ACTIVITIES = [
+  { icon: Lightbulb, title: "Ideation", text: "New business ideas scored against a real problem and audience." },
+  { icon: MessageSquareQuote, title: "Customer Discovery", text: "Pain points and themes mined from real customer feedback." },
+  { icon: Radar, title: "Market Research", text: "Competitor pricing, features and positioning in one brief." },
+  { icon: UserSearch, title: "Lead Generation", text: "Target companies matched to your ICP, exported as CSV." },
+  { icon: Megaphone, title: "Go-To-Market", text: "Channels, audience and a 30-60-90 launch plan." },
+  { icon: Presentation, title: "Investor Preparation", text: "Pitch summary, deck outline and likely investor questions." },
+];
 
 const FEATURES = [
   {
@@ -45,6 +65,9 @@ export function LandingPage({ onLogin, onGetStarted }) {
           </a>
           <a href="#features" className="transition hover:text-[#67132b]">
             Features
+          </a>
+          <a href="#studio" className="transition hover:text-[#67132b]">
+            AI Studio
           </a>
           <a href="#pricing" className="transition hover:text-[#67132b]">
             Pricing
@@ -136,6 +159,45 @@ export function LandingPage({ onLogin, onGetStarted }) {
               );
             })}
           </div>
+        </div>
+      </section>
+
+      {/* AI Studio — six business activities */}
+      <section id="studio" className="relative z-10 bg-[#f8f2e9]/95">
+        <div className="mx-auto w-full max-w-7xl px-5 py-20 sm:px-8 lg:px-12">
+          <h2 className="font-display-serif text-4xl font-bold text-[#241a12] sm:text-5xl">
+            One studio for the whole journey<span className="text-[#67132b]">.</span>
+          </h2>
+          <p className="mt-4 max-w-2xl text-[#4a3b2c]">
+            From first idea to investor meeting — SignalDesk AI Studio turns your
+            competitor intelligence into six founder-ready drafts, each reviewed
+            by you before it ships.
+          </p>
+          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {STUDIO_ACTIVITIES.map((a) => {
+              const Icon = a.icon;
+              return (
+                <article
+                  key={a.title}
+                  className="rounded-2xl border border-[#2b2118]/10 bg-white/80 p-6 shadow-sm transition hover:shadow-md"
+                >
+                  <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#67132b]/10 text-[#67132b]">
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <h3 className="mt-5 text-base font-bold text-[#241a12]">{a.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-[#5c4b38]">{a.text}</p>
+                </article>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={onGetStarted}
+            className="mt-10 inline-flex items-center gap-2.5 rounded-full bg-[#67132b] px-8 py-3.5 text-[15px] font-semibold text-white shadow-xl shadow-[#67132b]/25 transition hover:bg-[#7d1a36]"
+          >
+            Try AI Studio
+            <ArrowRight className="h-4 w-4" />
+          </button>
         </div>
       </section>
 

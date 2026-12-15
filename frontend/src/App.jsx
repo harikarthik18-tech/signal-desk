@@ -3,6 +3,7 @@ import { fetchDashboard } from "./api/client";
 import { Layout } from "./components/Layout";
 import { LoadingState } from "./components/StateViews";
 import { AuthProvider, useAuth } from "./context/AuthContext";
+import { AiStudioPage } from "./pages/AiStudioPage";
 import { CompetitorsPage } from "./pages/CompetitorsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LandingPage } from "./pages/LandingPage";
@@ -61,6 +62,7 @@ export function AuthenticatedShell() {
       onLogout={logout}
     >
       {activeTab === "dashboard" && <DashboardPage onNavigate={setActiveTab} />}
+      {activeTab === "studio" && <AiStudioPage />}
       {activeTab === "competitors" && <CompetitorsPage />}
       {activeTab === "reviews" && (
         <ReviewQueuePage onReviewed={refreshPendingCount} />

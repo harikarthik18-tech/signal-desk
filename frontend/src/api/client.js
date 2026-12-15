@@ -199,6 +199,22 @@ export async function updateAlertPreferences(payload) {
   return data;
 }
 
+// --- AI Studio (six business activities) — backend endpoints added later ---
+export async function fetchAgentActivities() {
+  const { data } = await api.get("/api/agent/activities");
+  return data;
+}
+
+export async function runAgentActivity(payload) {
+  const { data } = await api.post("/api/agent/run", payload);
+  return data;
+}
+
+export async function listAgentRuns() {
+  const { data } = await api.get("/api/agent/runs");
+  return data;
+}
+
 export async function askResearchChat(question) {
   const { data } = await api.post("/api/chat", { question });
   return data;

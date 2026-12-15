@@ -24,6 +24,9 @@ vi.mock("../api/client", async () => {
     fetchDigestPreview: vi.fn().mockResolvedValue({ high_importance: [] }),
     sendDigestNow: vi.fn(),
     updateAlertPreferences: vi.fn(),
+    fetchAgentActivities: vi.fn().mockResolvedValue([]),
+    runAgentActivity: vi.fn().mockRejectedValue(new Error("backend not connected yet")),
+    listAgentRuns: vi.fn().mockResolvedValue([]),
     listReports: vi.fn(),
     generateReport: vi.fn(),
     askResearchChat: vi.fn(),
@@ -196,6 +199,49 @@ describe("SignalDesk AI Phase 5 UI", () => {
         notes: undefined,
       });
     });
+  });
+
+  it("AI Studio runs Ideation locally when backend is not connected", async () => {
+    const { AiStudioPage } = await import("../pages/AiStudioPage");
+    render(<AiStudioPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Ideation/i }));
+    fireEvent.change(screen.getByLabelText(/Problem/), {
+      target: { value: "Freelancers waste hours chasing late invoice payments" },
+    });
+    fireEvent.change(screen.getByLabelText(/Target customer/), {
+      target: { value: "Solo freelancers" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Generate draft/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/IDEATION BRIEF — for Solo freelancers/i)).toBeInTheDocument();
+    });
+    expect(screen.getByText(/IDEA 1/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Approve/i }));
+    await waitFor(() => {
+      expect(screen.getByText("approved")).toBeInTheDocument();
+    });
+  });
+
+  it("AI Studio lead generation builds a table and CSV-ready leads", async () => {
+    const { AiStudioPage } = await import("../pages/AiStudioPage");
+    render(<AiStudioPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Lead Generation/i }));
+    fireEvent.change(screen.getByLabelText(/Ideal customer profile/), {
+      target: { value: "Shopify stores doing $10k-$100k/mo" },
+    });
+    fireEvent.change(screen.getByLabelText(/Companies to qualify/), {
+      target: { value: "Acme Store, https://acme.example, sells skincare online" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Generate draft/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Acme Store")).toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: /Export CSV/i })).toBeInTheDocument();
   });
 
   it("shows the landing page first and Get Started opens create-account", async () => {
