@@ -43,6 +43,13 @@
     background-color: #f7f0e6;
   }
 
+  /* App adopts the exact browser viewport size at 100% zoom */
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
   /* NOTE: the photo background (public/background.png) is used ONLY on the
      landing page (see LandingPage.jsx). All other pages use this plain
      cream body colour. */

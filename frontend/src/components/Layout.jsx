@@ -132,14 +132,14 @@ export function Layout({
   );
 
   return (
-    <div className="min-h-screen bg-[#f7f0e6] text-[#241a12] md:flex">
+    <div className="flex h-dvh flex-col overflow-hidden bg-[#f7f0e6] text-[#241a12] md:flex-row">
       {/* Desktop Sidebar */}
       <aside className="hidden border-r border-[#ecdcc8] bg-[#fdf8f0]/95 shadow-[1px_0_0_0_rgba(103,19,43,0.04)] md:fixed md:inset-y-0 md:flex md:w-64 md:flex-col">
         {navContent}
       </aside>
 
       {/* Mobile Header */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-[#ecdcc8] bg-[#fdf8f0]/95 px-4 py-3 backdrop-blur md:hidden">
+      <header className="sticky top-0 z-30 flex shrink-0 items-center justify-between border-b border-[#ecdcc8] bg-[#fdf8f0]/95 px-4 py-3 backdrop-blur md:hidden">
         <div className="flex items-center gap-2">
           <TrendingUp className="h-6 w-6 text-[#67132b]" />
           <span className="font-display-serif text-lg font-bold text-[#5c1126]">
@@ -170,9 +170,9 @@ export function Layout({
       )}
 
       {/* Main Content */}
-      <main className="flex-1 md:pl-64">
+      <main className="flex min-h-0 flex-1 flex-col md:pl-64">
         {/* Top utility bar: search, alerts, avatar */}
-        <div className="mx-auto flex w-full max-w-7xl items-center gap-3 px-4 pt-5 sm:px-6 lg:px-8">
+        <div className="flex w-full shrink-0 items-center gap-3 px-4 pt-5 sm:px-6 lg:px-8">
           <div className="relative min-w-0 flex-1 sm:max-w-xl">
             <Search className="pointer-events-none absolute left-4 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-[#67132b]" />
             <input
@@ -205,7 +205,7 @@ export function Layout({
           </div>
         </div>
 
-        <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
           {children}
         </div>
       </main>

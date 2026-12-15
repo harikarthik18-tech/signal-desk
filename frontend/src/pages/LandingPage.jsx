@@ -71,7 +71,7 @@ export function LandingPage({ onLogin, onGetStarted }) {
       </header>
 
       {/* Hero — original background photo shows through behind this section */}
-      <section id="home" className="relative z-10 mx-auto flex w-full max-w-7xl flex-col justify-center px-5 pb-24 pt-10 sm:px-8 lg:min-h-[calc(100vh-96px)] lg:px-12 lg:pt-0">
+      <section id="home" className="relative z-10 mx-auto flex w-full max-w-7xl flex-col justify-center px-5 pb-24 pt-10 sm:px-8 lg:min-h-[calc(100dvh-5.5rem)] lg:px-12 lg:pt-0">
         <div className="max-w-3xl">
           <h1 className="font-display-serif text-6xl font-bold leading-none tracking-tight text-[#5c1126] sm:text-7xl lg:text-8xl">
             SignalDesk<span className="text-[#8e1f3f]">.</span>
