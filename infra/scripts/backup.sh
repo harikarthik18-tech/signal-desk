@@ -2,10 +2,11 @@
 set -euo pipefail
 
 # SignalDesk AI Backup Script
-# Supports PostgreSQL (pg_dump custom format) and SQLite (consistent .backup).
+# Supports PostgreSQL (pg_dump custom format) and TiDB/MySQL (mysqldump).
+# SQLite is strictly disallowed.
 # Usage:
+#   DATABASE_URL=mysql+pymysql://... ./backup.sh [backup_dir]
 #   DATABASE_URL=postgresql+psycopg://... ./backup.sh [backup_dir]
-#   DATABASE_URL=sqlite:///./signaldesk_dev.db ./backup.sh [backup_dir]
 
 BACKUP_DIR="${1:-${BACKUP_DIR:-./backups}}"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}"
@@ -18,25 +19,28 @@ if [ -z "$DB_URL" ]; then
   exit 1
 fi
 
-if [[ "$DB_URL" == sqlite:///* ]]; then
-  SQLITE_PATH="${DB_URL#sqlite:///}"
-  if [ ! -f "$SQLITE_PATH" ]; then
-    echo "ERROR: SQLite file not found: $SQLITE_PATH" >&2
-    exit 1
-  fi
-  OUT_FILE="$BACKUP_DIR/signaldesk_${TIMESTAMP}.sqlite.gz"
-  TMP_COPY="$BACKUP_DIR/.tmp_${TIMESTAMP}.sqlite"
-  python3 - "$SQLITE_PATH" "$TMP_COPY" <<'PY'
-import sqlite3, sys
-src = sqlite3.connect(sys.argv[1])
-dst = sqlite3.connect(sys.argv[2])
-with dst:
-    src.backup(dst)
-dst.close()
-src.close()
+if [[ "$DB_URL" == sqlite:* ]]; then
+  echo "ERROR: SQLite is strictly disabled." >&2
+  exit 1
+elif [[ "$DB_URL" == mysql* ]]; then
+  OUT_FILE="$BACKUP_DIR/signaldesk_${TIMESTAMP}.sql.gz"
+  python3 - "$DB_URL" "$OUT_FILE" <<'PY'
+import gzip, subprocess, sys
+from urllib.parse import urlparse
+p = urlparse(sys.argv[1].replace("mysql+pymysql://", "mysql://"))
+cmd = [
+    "mysqldump",
+    f"-h{p.hostname}",
+    f"-P{p.port or 4000}",
+    f"-u{p.username}",
+    f"-p{p.password or ''}",
+    "--single-transaction",
+    p.path.lstrip("/"),
+]
+raw = subprocess.check_output(cmd)
+with gzip.open(sys.argv[2], "wb") as fh:
+    fh.write(raw)
 PY
-  gzip -c "$TMP_COPY" > "$OUT_FILE"
-  rm -f "$TMP_COPY"
 else
   # Strip SQLAlchemy driver suffix (+psycopg / +psycopg2) for pg_dump
   PG_URL="${DB_URL/postgresql+psycopg:\/\//postgresql://}"

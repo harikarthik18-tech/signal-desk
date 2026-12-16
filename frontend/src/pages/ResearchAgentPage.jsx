@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  AlertTriangle,
-  Bot,
+  ArrowRight,
   CheckCircle2,
   Loader2,
   MessageSquare,
@@ -15,14 +14,18 @@ import {
   runAgentActivity,
   startResearchWorkflow,
 } from "../api/client";
+import { CardHeader, Notice, PageHeader } from "../components/ui";
+import { ALL_LOCATIONS, COUNTRIES, REGIONS } from "../lib/countries";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 import {
   estimatedMinutesFor,
+  hasProfile,
   loadProfile,
   loadRuns,
   saveRuns,
 } from "../lib/researchStore";
+import { Markdown } from "../components/Markdown";
 
 const STEPS = [
   "Understand the research objective",
@@ -36,10 +39,6 @@ const STEPS = [
   "Generate findings with source references",
   "Send findings to the Human Review Center",
 ];
-
-const FIELD_CLASS =
-  "w-full rounded-xl border border-[#ddc9ae] bg-[#fdfaf3] px-3.5 py-2.5 text-sm text-[#241a12] placeholder-[#9b8a76] focus:border-[#67132b] focus:outline-none";
-const LABEL_CLASS = "mb-1.5 block text-sm font-bold text-[#241a12]";
 
 function localResearchOutput(inputs) {
   const sources = String(inputs.sourceUrls || "")
@@ -59,7 +58,7 @@ function localResearchOutput(inputs) {
     `Audience: ${inputs.targetAudience}`,
     "",
     "OBJECTIVE (Step 1–2)",
-    inputs.objective,
+    inputs.objective || inputs.topic,
     "",
     "MARKET TRENDS (Step 5)",
     `• Demand signals to verify for ${inputs.industry} in ${inputs.targetLocation || "your target location"}: search interest, new entrants, pricing changes University-style — record each with a source URL and date before trusting it.`,
@@ -101,6 +100,7 @@ export function ResearchAgentPage({ onNavigate }) {
       sourceUrls: "",
     };
   });
+  const [profileReady] = useState(() => hasProfile());
   const [status, setStatus] = useState("idle"); // idle|running|done|stopped|error
   const [stepIdx, setStepIdx] = useState(-1);
   const [output, setOutput] = useState("");
@@ -208,9 +208,9 @@ export function ResearchAgentPage({ onNavigate }) {
     saveRuns([run, ...loadRuns()]);
   };
 
-  const field = (key, label, { textarea = false, required = true, placeholder = "" } = {}) => (
+  const field = (key, label, { textarea = false, required = true, placeholder = "", mono = false } = {}) => (
     <div>
-      <label htmlFor={`research-${key}`} className={LABEL_CLASS}>
+      <label htmlFor={`research-${key}`} className="field-label">
         {label}
         {required ? " *" : ""}
       </label>
@@ -222,7 +222,7 @@ export function ResearchAgentPage({ onNavigate }) {
           placeholder={placeholder}
           value={form[key]}
           onChange={(e) => setField(key, e.target.value)}
-          className={FIELD_CLASS}
+          className={`textarea${mono ? " font-mono text-sm" : ""}`}
         />
       ) : (
         <input
@@ -232,7 +232,7 @@ export function ResearchAgentPage({ onNavigate }) {
           placeholder={placeholder}
           value={form[key]}
           onChange={(e) => setField(key, e.target.value)}
-          className={FIELD_CLASS}
+          className="input"
         />
       )}
     </div>
@@ -241,124 +241,160 @@ export function ResearchAgentPage({ onNavigate }) {
   const findingsCount = output ? output.split("\n").filter((l) => l.trim().startsWith("•")).length : 0;
 
   return (
-    <div className="space-y-6 text-[#241a12]">
-      <div>
-        <h1 className="font-display-serif flex items-center gap-3 text-3xl font-bold tracking-tight text-[#5c1126] sm:text-4xl">
-          <Bot className="h-8 w-8" />
-          AI Research Agent
-        </h1>
-        <p className="mt-2 max-w-2xl text-[15px] text-[#6b5844]">
-          Create a research task — the agent works through 10 steps, collects
-          sources, and sends findings to the Human Review Center for your approval.
-        </p>
-      </div>
+    <div className="page">
+      <PageHeader
+        title="AI Research Agent"
+        description="Ask one question. The agent researches it in 10 steps, cites its sources and sends the findings to you for approval."
+      />
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl border border-[#ecdcc8] bg-white/85 p-5 shadow-sm backdrop-blur-sm sm:p-6">
+        <section className="card">
+          <CardHeader title="Research task" />
           <form
-            className="space-y-4"
+            className="card-body space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
               if (status !== "running") handleRun(form);
             }}
           >
-            {field("topic", "Research topic", { placeholder: "e.g. Invoicing tools for freelancers in India" })}
-            <div className="grid gap-4 sm:grid-cols-2">
-              {field("startupName", "Startup name")}
-              {field("industry", "Industry")}
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              {field("targetLocation", "Target location")}
-              {field("targetAudience", "Target audience")}
-            </div>
-            {field("objective", "Research objective", { textarea: true, placeholder: "What decision will this research support?" })}
-            {field("instructions", "Additional instructions", { textarea: true, required: false, placeholder: "Anything the agent must focus on or avoid…" })}
-            {field("sourceUrls", "Source URLs (optional, one per line)", { textarea: true, required: false, placeholder: "https://competitor.example/pricing" })}
+            {field("topic", "What do you want to find out?", {
+              textarea: true,
+              placeholder: "e.g. Is there demand for an invoicing tool for freelancers in India, and who already sells one?",
+            })}
+            {!profileReady && (
+              <p className="field-hint">
+                Tip: set up your{" "}
+                <button type="button" onClick={() => onNavigate?.("profile")} className="link">
+                  startup profile
+                </button>{" "}
+                once and the agent uses it for every task.
+              </p>
+            )}
+            <details className="rounded-md border border-line">
+              <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-fg">
+                {profileReady ? "Filled from your profile, and more options" : "More options"}
+              </summary>
+              <div className="space-y-4 border-t border-line p-3">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {field("startupName", "Startup name", { required: false })}
+                  {field("industry", "Industry", { required: false })}
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="research-targetLocation" className="field-label">
+                      Target location
+                    </label>
+                    <select
+                      id="research-targetLocation"
+                      value={form.targetLocation}
+                      onChange={(e) => setField("targetLocation", e.target.value)}
+                      className="select"
+                    >
+                      <option value="">Select country / region…</option>
+                      {form.targetLocation && !ALL_LOCATIONS.includes(form.targetLocation) && (
+                        <option value={form.targetLocation}>{form.targetLocation}</option>
+                      )}
+                      <optgroup label="Regions">
+                        {REGIONS.map((r) => (
+                          <option key={r} value={r}>{r}</option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Countries">
+                        {COUNTRIES.map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </optgroup>
+                    </select>
+                  </div>
+                  {field("targetAudience", "Target audience", { required: false })}
+                </div>
+                {field("objective", "What decision will this support?", { textarea: true, required: false, placeholder: "e.g. Whether to build for India first" })}
+                {field("instructions", "Additional instructions", { textarea: true, required: false, placeholder: "Anything the agent must focus on or avoid…" })}
+                {field("sourceUrls", "Source URLs (optional, one per line)", { textarea: true, required: false, placeholder: "https://competitor.example/pricing", mono: true })}
+              </div>
+            </details>
 
             <div className="flex flex-wrap gap-2 pt-1">
               {status !== "running" ? (
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-2 rounded-full bg-[#67132b] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#67132b]/25 transition hover:bg-[#7d1a36]"
-                >
-                  <Play className="h-4 w-4" />
+                <button type="submit" className="btn btn-primary">
+                  <Play aria-hidden="true" />
                   Start research
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={handleStop}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#241a12] px-6 py-3 text-sm font-bold text-white hover:opacity-90"
-                >
-                  <Square className="h-4 w-4" /> Stop task
+                <button type="button" onClick={handleStop} className="btn btn-secondary">
+                  <Square aria-hidden="true" /> Stop task
                 </button>
               )}
               {lastInputs && status !== "running" && (
-                <button
-                  type="button"
-                  onClick={() => handleRun(lastInputs)}
-                  className="inline-flex items-center gap-2 rounded-full border border-[#67132b] px-5 py-3 text-sm font-bold text-[#67132b] transition hover:bg-[#67132b] hover:text-white"
-                >
-                  <RotateCcw className="h-4 w-4" /> Retry
+                <button type="button" onClick={() => handleRun(lastInputs)} className="btn btn-secondary">
+                  <RotateCcw aria-hidden="true" /> Retry
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => onNavigate?.("chat")}
-                className="inline-flex items-center gap-2 rounded-full border border-[#ddc9ae] bg-white px-5 py-3 text-sm font-bold text-[#3d2c1c] transition hover:border-[#67132b]"
-              >
-                <MessageSquare className="h-4 w-4" /> Open Research Chat
+              <button type="button" onClick={() => onNavigate?.("chat")} className="btn btn-ghost">
+                <MessageSquare aria-hidden="true" /> Open Research Chat
               </button>
             </div>
           </form>
         </section>
 
-        <section className="rounded-2xl border border-[#ecdcc8] bg-white/85 p-5 shadow-sm backdrop-blur-sm sm:p-6">
-          <h2 className="font-display-serif text-xl font-bold text-[#5c1126]">Workflow progress</h2>
-          <p className="mt-1 text-sm capitalize text-[#6b5844]">
-            Status: <span className="font-bold text-[#241a12]">{status}</span>
-            {status === "done" && ` · ${aiSeconds}s · ${sourceCount} source(s) · ${findingsCount} finding line(s)`}
-          </p>
+        <section className="card">
+          <CardHeader
+            title="Workflow progress"
+            actions={
+              <span className="text-sm text-fg-muted">
+                Status: <span className="font-medium capitalize text-fg">{status}</span>
+              </span>
+            }
+          />
+          <div className="card-body">
+            {status === "done" && (
+              <p className="mb-4 text-sm text-fg-muted">
+                {aiSeconds}s · {sourceCount} source(s) · {findingsCount} finding line(s)
+              </p>
+            )}
 
-          <ol className="mt-5 space-y-2.5">
-            {STEPS.map((label, i) => (
-              <li key={label} className="flex items-center gap-3 text-sm">
-                {status === "done" || i < stepIdx ? (
-                  <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
-                ) : status === "running" && i === stepIdx ? (
-                  <Loader2 className="h-5 w-5 shrink-0 animate-spin text-[#67132b]" />
-                ) : (
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#ddc9ae] text-[10px] font-bold text-[#9b8a76]">
-                    {i + 1}
-                  </span>
-                )}
-                <span className={i <= stepIdx && status !== "idle" ? "font-semibold text-[#241a12]" : "text-[#6b5844]"}>
-                  {label}
-                </span>
-              </li>
-            ))}
-          </ol>
+            <ol className="space-y-2.5" aria-label="Workflow steps">
+              {STEPS.map((label, i) => {
+                const complete = status === "done" || i < stepIdx;
+                const current = status === "running" && i === stepIdx;
+                return (
+                  <li key={label} className="flex items-center gap-3 text-sm" aria-current={current ? "step" : undefined}>
+                    {complete ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-label="Complete" />
+                    ) : current ? (
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-fg" aria-label="In progress" />
+                    ) : (
+                      <span
+                        className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-line-strong text-[10px] font-medium text-fg-subtle"
+                        aria-hidden="true"
+                      >
+                        {i + 1}
+                      </span>
+                    )}
+                    <span className={i <= stepIdx && status !== "idle" ? "text-fg" : "text-fg-muted"}>{label}</span>
+                  </li>
+                );
+              })}
+            </ol>
 
-          {error && (
-            <p role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
-            </p>
-          )}
+            {error && (
+              <div className="mt-4">
+                <Notice tone="warning" role="alert">
+                  {error}
+                </Notice>
+              </div>
+            )}
 
-          {output && status === "done" && (
-            <div className="mt-5">
-              <pre className="max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-[#fdfaf3] p-4 font-sans text-sm leading-relaxed text-[#3d2c1c]">
-                {output}
-              </pre>
-              <button
-                type="button"
-                onClick={() => onNavigate?.("reviews")}
-                className="mt-3 rounded-full bg-[#67132b] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#7d1a36]"
-              >
-                Send to Human Review Center →
-              </button>
-            </div>
-          )}
+            {output && status === "done" && (
+              <div className="mt-5 space-y-3">
+                <Markdown className="max-h-[32rem] overflow-y-auto">{output}</Markdown>
+                <button type="button" onClick={() => onNavigate?.("reviews")} className="btn btn-primary">
+                  Send to Human Review Center
+                  <ArrowRight aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </div>
         </section>
       </div>
     </div>

@@ -17,6 +17,7 @@ from app.schemas.scans import (
     PageScanItem,
     ScanDispatchResponse,
 )
+from app.services.cache import invalidate_user_cache
 from app.workers.dlq import (
     RequeueDuplicateError,
     RequeueNotFoundError,
@@ -60,12 +61,14 @@ def _dispatch_pages(pages: List[TrackedPage], user_id: int) -> ScanDispatchRespo
             )
         )
 
-    return ScanDispatchResponse(
+    res = ScanDispatchResponse(
         total_pages=len(items),
         queued_count=sum(1 for item in items if item.queued),
         skipped_duplicate_count=sum(1 for item in items if item.duplicate_skipped),
         results=items,
     )
+    invalidate_user_cache(user_id)
+    return res
 
 
 @router.post(
@@ -139,6 +142,7 @@ def scan_page_now(
             detail=res.reason or "A scan for this page is already in progress.",
         )
 
+    invalidate_user_cache(current_user.id)
     return PageScanItem(
         page_id=res.page_id,
         queued=res.queued,
@@ -223,6 +227,7 @@ def requeue_dead_letter(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Unable to requeue scan on job queue: {exc}",
         ) from exc
+    invalidate_user_cache(current_user.id)
     return PageScanItem(
         page_id=res.page_id,
         queued=res.queued,

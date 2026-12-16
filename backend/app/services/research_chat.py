@@ -195,7 +195,7 @@ def _score_terms(haystack: str, terms: List[str]) -> float:
     return hits / len(terms)
 
 
-def _search_sqlite_fallback(
+def _search_sql_fallback(
     db: Session,
     user_id: int,
     terms: List[str],
@@ -281,13 +281,13 @@ def search_user_knowledge(
     question: str,
     limit: int = 5,
 ) -> tuple[str, List[SearchSource]]:
-    """Search only the given user's insights and snapshots using FTS."""
+    """Search only the given user's insights and snapshots."""
     terms = _tokenize_query(question)
-    dialect = db.bind.dialect.name if db.bind is not None else "sqlite"
+    dialect = db.bind.dialect.name if db.bind is not None else "mysql"
 
     if dialect == "postgresql":
         return "postgresql_fts", _search_postgres_fts(db, user_id, question, terms, limit)
-    return "sqlite_fallback", _search_sqlite_fallback(db, user_id, terms, limit)
+    return "tidb_search", _search_sql_fallback(db, user_id, terms, limit)
 
 
 def _build_extractive_answer(sources: List[SearchSource]) -> str:
@@ -336,11 +336,17 @@ async def answer_research_question(
             + "\n</untrusted_source_context>"
         )
         breaker = circuit_breaker or get_default_circuit_breaker()
-        candidates = [
-            (cfg.ollama_base_url, cfg.ollama_primary_model),
-            (cfg.resolved_ollama_secondary_url(), cfg.ollama_secondary_model),
-        ]
-        for base_url, model_name in candidates:
+        if cfg.groq_api_key:
+            candidates = [
+                (cfg.groq_base_url, cfg.groq_primary_model, cfg.groq_api_key),
+                (cfg.groq_base_url, cfg.groq_secondary_model, cfg.groq_api_key),
+            ]
+        else:
+            candidates = [
+                (cfg.ollama_base_url, cfg.ollama_primary_model, ""),
+                (cfg.resolved_ollama_secondary_url(), cfg.ollama_secondary_model, ""),
+            ]
+        for base_url, model_name, api_key in candidates:
             if not model_name:
                 continue
             try:
@@ -354,6 +360,9 @@ async def answer_research_question(
                     circuit_breaker=breaker,
                     http_client=http_client,
                     json_mode=False,
+                    settings=cfg,
+                    redis_url=cfg.resolved_redis_url(),
+                    api_key=api_key or None,
                 )
                 cleaned = raw_reply.strip()
                 if cleaned == "NOT_FOUND":

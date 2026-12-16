@@ -1,9 +1,13 @@
 from datetime import datetime, timedelta, timezone
 import gzip
+from io import BytesIO
 from typing import Optional
 
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
+import cloudinary
+import cloudinary.uploader
+import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,19 +19,31 @@ logger = get_logger(__name__)
 
 
 class ObjectStorageService:
-    """S3-compatible object storage helper for PDFs and compressed old snapshots."""
+    """Object storage helper supporting Cloudinary and S3-compatible storage."""
 
     def __init__(self, settings: Optional[Settings] = None) -> None:
         self._settings = settings or get_settings()
 
     @property
-    def is_configured(self) -> bool:
+    def is_cloudinary_configured(self) -> bool:
+        return bool(
+            self._settings.cloudinary_cloud_name
+            and self._settings.cloudinary_api_key
+            and self._settings.cloudinary_api_secret
+        )
+
+    @property
+    def is_s3_configured(self) -> bool:
         return bool(
             self._settings.s3_endpoint_url
             and self._settings.s3_access_key_id
             and self._settings.s3_secret_access_key
             and self._settings.s3_bucket_name
         )
+
+    @property
+    def is_configured(self) -> bool:
+        return self.is_cloudinary_configured or self.is_s3_configured
 
     def _client(self):
         return boto3.client(
@@ -39,6 +55,14 @@ class ObjectStorageService:
             use_ssl=self._settings.s3_use_ssl,
         )
 
+    def _configure_cloudinary(self) -> None:
+        cloudinary.config(
+            cloud_name=self._settings.cloudinary_cloud_name,
+            api_key=self._settings.cloudinary_api_key,
+            api_secret=self._settings.cloudinary_api_secret,
+            secure=True,
+        )
+
     def put_bytes(
         self,
         key: str,
@@ -46,8 +70,30 @@ class ObjectStorageService:
         *,
         content_type: str = "application/octet-stream",
     ) -> Optional[str]:
-        """Upload bytes to S3-compatible storage; return object key or None if disabled."""
-        if not self.is_configured:
+        """Upload bytes to Cloudinary or S3-compatible storage; return URL/key or None."""
+        if self.is_cloudinary_configured:
+            try:
+                self._configure_cloudinary()
+                resource_type = "image" if content_type.startswith("image/") else "raw"
+                public_id = f"signaldesk/{key}".replace("\\", "/")
+                if resource_type == "image" and "." in public_id:
+                    public_id = public_id.rsplit(".", 1)[0]
+                res = cloudinary.uploader.upload(
+                    BytesIO(data),
+                    public_id=public_id,
+                    resource_type=resource_type,
+                    overwrite=True,
+                )
+                return res.get("secure_url") or res.get("url") or public_id
+            except Exception as exc:
+                logger.warning(
+                    "Cloudinary upload failed; keeping local artifact",
+                    extra={"key": key, "error": str(exc)},
+                )
+                if not self.is_s3_configured:
+                    return None
+
+        if not self.is_s3_configured:
             return None
         try:
             client = self._client()
@@ -66,8 +112,26 @@ class ObjectStorageService:
             return None
 
     def get_bytes(self, key: str) -> Optional[bytes]:
-        """Download bytes from S3-compatible storage; return None on failure."""
-        if not self.is_configured or not key:
+        """Download bytes from Cloudinary URL or S3-compatible storage."""
+        if not key:
+            return None
+        if key.startswith(("http://", "https://")):
+            try:
+                resp = httpx.get(key, timeout=20.0)
+                if 200 <= resp.status_code < 300:
+                    return resp.content
+                logger.warning(
+                    "Cloudinary download returned non-2xx status",
+                    extra={"key": key, "status_code": resp.status_code},
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Cloudinary download failed",
+                    extra={"key": key, "error": str(exc)},
+                )
+            return None
+
+        if not self.is_s3_configured:
             return None
         try:
             client = self._client()

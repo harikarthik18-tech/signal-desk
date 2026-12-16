@@ -24,7 +24,7 @@ class ScanLockManager:
 
     def __init__(self, redis_url: Optional[str] = None, ttl_seconds: Optional[int] = None) -> None:
         settings = get_settings()
-        self._redis_url = redis_url or settings.redis_url
+        self._redis_url = redis_url or settings.resolved_redis_url()
         self._ttl_seconds = ttl_seconds or settings.scan_lock_ttl_seconds
         self._local_lock = threading.Lock()
         self._local_locks: Dict[str, Tuple[str, float]] = {}
@@ -36,8 +36,8 @@ class ScanLockManager:
         try:
             client = redis.Redis.from_url(
                 self._redis_url,
-                socket_connect_timeout=1.0,
-                socket_timeout=1.0,
+                socket_connect_timeout=2.0,
+                socket_timeout=2.0,
                 decode_responses=True,
             )
             client.ping()

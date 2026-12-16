@@ -1,10 +1,11 @@
 import gzip
 import os
 from pathlib import Path
-import sqlite3
+import shutil
 import subprocess
 
 from fastapi.testclient import TestClient
+import pytest
 from sqlalchemy.orm import Session
 import yaml
 
@@ -128,56 +129,46 @@ def test_object_storage_snapshot_archival_and_stateless_report_download(
     assert dl.content == b"%PDF-1.4\n%stateless-pdf-bytes"
 
 
-def test_backup_and_restore_scripts_roundtrip(tmp_path: Path) -> None:
+def _find_bash() -> str:
+    bash = shutil.which("bash")
+    if bash:
+        return bash
+    git_bash = Path(r"C:\Program Files\Git\bin\bash.exe")
+    if git_bash.is_file():
+        return str(git_bash)
+    pytest.skip("bash is not installed on this host")
+
+
+def test_backup_and_restore_scripts_reject_sqlite(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parent.parent
     backup_script = repo_root / "infra" / "scripts" / "backup.sh"
     restore_script = repo_root / "infra" / "scripts" / "restore.sh"
-
-    source_db = tmp_path / "source.db"
-    backup_dir = tmp_path / "backups"
-    restored_db = tmp_path / "restored.db"
-
-    conn = sqlite3.connect(source_db)
-    conn.execute("CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT NOT NULL);")
-    conn.execute("INSERT INTO items (name) VALUES ('SignalDesk Verified Finding');")
-    conn.commit()
-    conn.close()
+    bash_exe = _find_bash()
 
     env = os.environ.copy()
-    env["DATABASE_URL"] = f"sqlite:///{source_db}"
+    env["DATABASE_URL"] = "sqlite:///./forbidden.db"
 
-    # Run with relative backup dir to verify .sha256 checksum path portability
-    backup_res = subprocess.run(
-        ["bash", str(backup_script), "./rel_backups"],
+    res = subprocess.run(
+        [bash_exe, str(backup_script), str(tmp_path)],
         cwd=tmp_path,
         env=env,
         capture_output=True,
         text=True,
-        check=True,
     )
-    created_line = next(
-        line for line in backup_res.stdout.splitlines() if line.startswith("BACKUP_CREATED=")
-    )
-    backup_file = (tmp_path / created_line.split("=", 1)[1].strip()).resolve()
-    assert backup_file.is_file()
-    assert Path(f"{backup_file}.sha256").is_file()
+    assert res.returncode != 0
+    assert "sqlite" in (res.stderr + res.stdout).lower()
 
-    # Restore into a brand-new database target
-    restore_env = os.environ.copy()
-    restore_env["DATABASE_URL"] = f"sqlite:///{restored_db}"
-    subprocess.run(
-        ["bash", str(restore_script), "./rel_backups/" + backup_file.name],
+    dummy_dump = tmp_path / "dummy.dump"
+    dummy_dump.write_bytes(b"dump")
+    res2 = subprocess.run(
+        [bash_exe, str(restore_script), str(dummy_dump)],
         cwd=tmp_path,
-        env=restore_env,
+        env=env,
         capture_output=True,
         text=True,
-        check=True,
     )
-
-    r_conn = sqlite3.connect(restored_db)
-    rows = r_conn.execute("SELECT name FROM items;").fetchall()
-    r_conn.close()
-    assert rows == [("SignalDesk Verified Finding",)]
+    assert res2.returncode != 0
+    assert "sqlite" in (res2.stderr + res2.stdout).lower()
 
 
 def test_production_yaml_and_shell_configs_are_valid() -> None:
@@ -214,6 +205,7 @@ def test_production_yaml_and_shell_configs_are_valid() -> None:
     ):
         assert required in services
 
+    bash_exe = _find_bash()
     for script in (
         repo_root / "infra" / "nginx" / "generate-self-signed-cert.sh",
         repo_root / "infra" / "postgres" / "init-primary.sh",
@@ -221,4 +213,4 @@ def test_production_yaml_and_shell_configs_are_valid() -> None:
         repo_root / "infra" / "scripts" / "backup.sh",
         repo_root / "infra" / "scripts" / "restore.sh",
     ):
-        subprocess.run(["bash", "-n", str(script)], check=True)
+        subprocess.run([bash_exe, "-n", str(script)], check=True)

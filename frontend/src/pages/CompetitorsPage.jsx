@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  AlertTriangle,
+  CheckCircle2,
+  Circle,
   Download,
   ExternalLink,
   Loader2,
@@ -23,6 +26,7 @@ import {
   updateTrackedPage,
 } from "../api/client";
 import { EmptyState, ErrorBanner, LoadingState } from "../components/StateViews";
+import { CardHeader, Notice, PageHeader, StatusBadge } from "../components/ui";
 
 export function CompetitorsPage() {
   const [competitors, setCompetitors] = useState([]);
@@ -69,15 +73,35 @@ export function CompetitorsPage() {
     setError("");
     setNotice("");
     try {
-      await createCompetitor({
+      const cleanDomain = domain.trim();
+      const created = await createCompetitor({
         name: name.trim(),
-        domain: domain.trim() || undefined,
+        domain: cleanDomain
+          ? cleanDomain.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split("/")[0]
+          : undefined,
         description: description.trim() || undefined,
       });
+      // A website given here starts tracking straight away: no separate URL step.
+      let tracked = false;
+      if (cleanDomain && created?.id) {
+        try {
+          await addTrackedPage(created.id, {
+            url: /^https?:\/\//i.test(cleanDomain) ? cleanDomain : `https://${cleanDomain}`,
+            page_type: "general",
+          });
+          tracked = true;
+        } catch {
+          tracked = false;
+        }
+      }
       setName("");
       setDomain("");
       setDescription("");
-      setNotice("Competitor added.");
+      setNotice(
+        tracked
+          ? "Competitor added and its website is now tracked. Add a pricing or changelog page below for sharper signals."
+          : "Competitor added."
+      );
       await loadCompetitors();
     } catch (err) {
       setError(extractErrorMessage(err, "Could not add competitor."));
@@ -202,73 +226,65 @@ export function CompetitorsPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold font-display-serif text-[#5c1126] sm:text-2xl">Competitors</h1>
-        <p className="text-sm text-[#6b5844]">
-          Add competitors and public URLs to monitor for pricing and product updates.
-        </p>
-      </div>
+    <div className="page">
+      <PageHeader
+        title="Competitors"
+        description="Add competitors and public URLs to monitor for pricing and product updates."
+      />
 
       <ErrorBanner message={error} onRetry={loadCompetitors} />
 
-      {notice && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-200">
-          {notice}
-        </div>
-      )}
+      {notice && <Notice>{notice}</Notice>}
 
-      {/* Add Competitor Form */}
-      <form
-        onSubmit={handleCreateCompetitor}
-        className="rounded-xl border border-[#ecdcc8] bg-white/85 p-4 sm:p-5"
-      >
-        <h2 className="text-sm font-semibold text-[#241a12]">Add Competitor</h2>
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <input
-            type="text"
-            required
-            placeholder="Competitor name (e.g. Acme Cloud)"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="rounded-lg border border-[#ddc9ae] bg-[#fdfaf3] px-3 py-2 text-sm text-[#241a12] placeholder-[#9b8a76] focus:border-[#67132b] focus:outline-none"
-          />
-          <input
-            type="text"
-            placeholder="Domain (e.g. acme.com)"
-            value={domain}
-            onChange={(e) => setDomain(e.target.value)}
-            className="rounded-lg border border-[#ddc9ae] bg-[#fdfaf3] px-3 py-2 text-sm text-[#241a12] placeholder-[#9b8a76] focus:border-[#67132b] focus:outline-none"
-          />
-          <input
-            type="text"
-            placeholder="Short note (optional)"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            className="rounded-lg border border-[#ddc9ae] bg-[#fdfaf3] px-3 py-2 text-sm text-[#241a12] placeholder-[#9b8a76] focus:border-[#67132b] focus:outline-none"
-          />
+      {/* Add competitor form */}
+      <form onSubmit={handleCreateCompetitor} className="card">
+        <CardHeader title="Add competitor" description="Name and website are enough. Competitors from your startup profile are added for you." />
+        <div className="card-body">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="comp-name" className="field-label">
+                Name *
+              </label>
+              <input
+                id="comp-name"
+                type="text"
+                required
+                placeholder="Competitor name (e.g. Acme Cloud)"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="input"
+              />
+            </div>
+            <div>
+              <label htmlFor="comp-domain" className="field-label">
+                Website
+              </label>
+              <input
+                id="comp-domain"
+                type="text"
+                placeholder="acme.com (tracking starts automatically)"
+                value={domain}
+                onChange={(e) => setDomain(e.target.value)}
+                className="input"
+              />
+            </div>
+          </div>
         </div>
-        <button
-          type="submit"
-          disabled={creatingComp}
-          className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#67132b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#7d1a36] disabled:opacity-50"
-        >
-          {creatingComp ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Plus className="h-3.5 w-3.5" />
-          )}
-          Add Competitor
-        </button>
+        <div className="card-footer">
+          <button type="submit" disabled={creatingComp} className="btn btn-primary">
+            {creatingComp ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Plus aria-hidden="true" />}
+            Add Competitor
+          </button>
+        </div>
       </form>
 
-      {/* Competitor List */}
+      {/* Competitor list */}
       {loading && competitors.length === 0 ? (
         <LoadingState message="Loading competitors..." />
       ) : competitors.length === 0 ? (
         <EmptyState
           title="No competitors tracked yet"
-          description="Add your first competitor above, then attach public pricing, changelog, or docs URLs."
+          description="Add one above, or run Quick setup on My Startup Profile and the agent finds them for you."
         />
       ) : (
         <div className="space-y-4">
@@ -277,149 +293,104 @@ export function CompetitorsPage() {
             const isEditing = editingCompId === comp.id;
 
             return (
-              <section
-                key={comp.id}
-                className="rounded-xl border border-[#ecdcc8] bg-white/85 p-4 sm:p-5"
-              >
-                <div className="flex flex-col gap-3 border-b border-[#ecdcc8] pb-4 sm:flex-row sm:items-start sm:justify-between">
+              <section key={comp.id} className="card overflow-hidden" aria-label={comp.name}>
+                {/* Competitor header */}
+                <div className="card-header">
                   {isEditing ? (
-                    <div className="flex flex-1 flex-wrap gap-2">
+                    <div className="flex flex-1 flex-wrap items-center gap-2">
                       <input
                         type="text"
+                        aria-label="Competitor name"
                         value={editName}
                         onChange={(e) => setEditName(e.target.value)}
-                        className="rounded-lg border border-[#ddc9ae] bg-[#fdfaf3] px-3 py-1.5 text-sm text-[#241a12]"
+                        className="input input-sm w-auto min-w-40 flex-1"
                       />
                       <input
                         type="text"
+                        aria-label="Competitor domain"
                         value={editDomain}
                         onChange={(e) => setEditDomain(e.target.value)}
                         placeholder="Domain"
-                        className="rounded-lg border border-[#ddc9ae] bg-[#fdfaf3] px-3 py-1.5 text-sm text-[#241a12]"
+                        className="input input-sm w-auto min-w-40 flex-1"
                       />
                       <button
                         type="button"
                         onClick={() => handleSaveCompetitor(comp.id)}
-                        className="rounded-lg bg-[#67132b] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#7d1a36]"
+                        className="btn btn-primary btn-sm"
                       >
                         Save
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingCompId(null)}
-                        className="rounded-lg border border-[#ddc9ae] px-3 py-1.5 text-xs text-[#4a3b2c]"
-                      >
+                      <button type="button" onClick={() => setEditingCompId(null)} className="btn btn-secondary btn-sm">
                         Cancel
                       </button>
                     </div>
                   ) : (
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-bold text-[#241a12]">{comp.name}</h3>
-                        {comp.domain && (
-                          <span className="rounded bg-[#f3e2d3] px-2 py-0.5 text-xs text-[#4a3b2c]">
-                            {comp.domain}
-                          </span>
-                        )}
+                    <>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="section-title">{comp.name}</h3>
+                          {comp.domain && <span className="font-mono text-xs text-fg-muted">{comp.domain}</span>}
+                        </div>
+                        {comp.description && <p className="section-desc">{comp.description}</p>}
                       </div>
-                      {comp.description && (
-                        <p className="mt-1 text-xs text-[#6b5844]">{comp.description}</p>
-                      )}
-                    </div>
-                  )}
-
-                  {!isEditing && (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingCompId(comp.id);
-                          setEditName(comp.name);
-                          setEditDomain(comp.domain || "");
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#ddc9ae] px-2.5 py-1.5 text-xs text-[#4a3b2c] hover:bg-[#f3e2d3]"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteCompetitor(comp.id)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 px-2.5 py-1.5 text-xs text-rose-300 hover:bg-rose-950/60"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Delete
-                      </button>
-                    </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCompId(comp.id);
+                            setEditName(comp.name);
+                            setEditDomain(comp.domain || "");
+                          }}
+                          className="btn btn-ghost btn-sm"
+                        >
+                          <Pencil aria-hidden="true" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCompetitor(comp.id)}
+                          className="btn btn-danger btn-sm"
+                        >
+                          <Trash2 aria-hidden="true" />
+                          Delete
+                        </button>
+                      </div>
+                    </>
                   )}
                 </div>
 
-                {/* Add Page URL */}
-                <form
-                  onSubmit={(e) => handleAddPage(e, comp.id)}
-                  className="mt-4 flex flex-col gap-2 sm:flex-row"
-                >
-                  <input
-                    type="url"
-                    required
-                    placeholder="https://competitor.com/pricing"
-                    value={draft.url}
-                    onChange={(e) => setDraft(comp.id, { url: e.target.value })}
-                    className="flex-1 rounded-lg border border-[#ddc9ae] bg-[#fdfaf3] px-3 py-2 text-sm text-[#241a12] placeholder-[#9b8a76] focus:border-[#67132b] focus:outline-none"
-                  />
-                  <select
-                    aria-label="Page type"
-                    value={draft.page_type}
-                    onChange={(e) => setDraft(comp.id, { page_type: e.target.value })}
-                    className="rounded-lg border border-[#ddc9ae] bg-[#fdfaf3] px-3 py-2 text-sm text-[#241a12] focus:border-[#67132b] focus:outline-none"
-                  >
-                    <option value="pricing">pricing</option>
-                    <option value="changelog">changelog</option>
-                    <option value="product">product</option>
-                    <option value="docs">docs</option>
-                    <option value="general">general</option>
-                  </select>
-                  <button
-                    type="submit"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#f3e2d3] px-3.5 py-2 text-xs font-semibold text-[#241a12] hover:bg-[#f3e2d3]"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Add URL
-                  </button>
-                </form>
-
-                {/* Tracked Pages List */}
+                {/* Tracked pages */}
                 {comp.tracked_pages.length === 0 ? (
-                  <p className="mt-3 text-xs text-[#8a6f52]">
-                    No tracked URLs added yet for {comp.name}.
-                  </p>
+                  <p className="list-row text-sm text-fg-muted">No tracked URLs added yet for {comp.name}.</p>
                 ) : (
-                  <ul className="mt-4 divide-y divide-[#f3e8d8]/80 rounded-lg border border-[#ecdcc8] bg-[#fdfaf3]/50">
+                  <ul className="list">
                     {comp.tracked_pages.map((page) => {
                       const isBusy = busyPageId === page.id;
+                      const statusTone =
+                        page.last_status === "ok" ? "success" : page.last_status ? "warning" : "neutral";
                       return (
                         <li
                           key={page.id}
-                          className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between"
+                          className="list-row flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
                         >
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="rounded bg-[#8e1f3f]/20 px-2 py-0.5 text-[11px] font-medium text-[#67132b]">
-                                {page.page_type}
-                              </span>
-                              <span
-                                className={`rounded px-2 py-0.5 text-[11px] font-medium ${
-                                  page.last_status === "ok"
-                                    ? "bg-emerald-500/20 text-emerald-300"
-                                    : page.last_status
-                                    ? "bg-amber-500/20 text-amber-300"
-                                    : "bg-[#f3e2d3] text-[#6b5844]"
-                                }`}
-                              >
-                                {page.last_status || "not scanned"}
-                              </span>
+                          <div className="min-w-0 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="badge badge-outline">{page.page_type}</span>
+                              <StatusBadge
+                                status={page.last_status}
+                                label={page.last_status || "not scanned"}
+                                tone={statusTone}
+                                icon={
+                                  statusTone === "success"
+                                    ? CheckCircle2
+                                    : statusTone === "warning"
+                                      ? AlertTriangle
+                                      : Circle
+                                }
+                              />
                               {!page.is_active && (
-                                <span className="rounded bg-[#f3e2d3] px-2 py-0.5 text-[11px] text-[#6b5844]">
+                                <span className="badge">
+                                  <PauseCircle aria-hidden="true" />
                                   paused
                                 </span>
                               )}
@@ -428,14 +399,12 @@ export function CompetitorsPage() {
                               href={page.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex max-w-full items-center gap-1 text-xs text-[#3d2c1c] hover:text-[#67132b]"
+                              className="inline-flex max-w-full items-center gap-1 font-mono text-xs text-fg hover:underline"
                             >
                               <span className="truncate">{page.url}</span>
-                              <ExternalLink className="h-3 w-3 shrink-0" />
+                              <ExternalLink className="h-3 w-3 shrink-0 text-fg-subtle" aria-hidden="true" />
                             </a>
-                            {page.last_warning && (
-                              <p className="text-xs text-amber-300">{page.last_warning}</p>
-                            )}
+                            {page.last_warning && <p className="text-xs text-warning">{page.last_warning}</p>}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -443,18 +412,18 @@ export function CompetitorsPage() {
                               type="button"
                               disabled={isBusy}
                               onClick={() => handleCollectNow(page.id)}
-                              className="inline-flex items-center gap-1 rounded-md border border-[#ddc9ae] bg-white/85 px-2.5 py-1 text-xs text-[#3d2c1c] hover:bg-[#f3e2d3] disabled:opacity-50"
+                              className="btn btn-secondary btn-sm"
                             >
-                              <Download className="h-3 w-3" />
+                              {isBusy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Download aria-hidden="true" />}
                               Fetch
                             </button>
                             <button
                               type="button"
                               disabled={isBusy}
                               onClick={() => handleScanPage(page.id)}
-                              className="inline-flex items-center gap-1 rounded-md bg-[#67132b]/80 px-2.5 py-1 text-xs font-medium text-white hover:bg-[#7d1a36] disabled:opacity-50"
+                              className="btn btn-secondary btn-sm"
                             >
-                              <Play className="h-3 w-3" />
+                              <Play aria-hidden="true" />
                               Scan
                             </button>
                             <button
@@ -462,22 +431,20 @@ export function CompetitorsPage() {
                               disabled={isBusy}
                               onClick={() => handleTogglePageActive(page)}
                               title={page.is_active ? "Pause tracking" : "Resume tracking"}
-                              className="inline-flex items-center gap-1 rounded-md border border-[#ddc9ae] px-2 py-1 text-xs text-[#4a3b2c] hover:bg-[#f3e2d3] disabled:opacity-50"
+                              aria-label={page.is_active ? "Pause tracking" : "Resume tracking"}
+                              className="btn btn-ghost btn-sm btn-icon"
                             >
-                              {page.is_active ? (
-                                <PauseCircle className="h-3.5 w-3.5" />
-                              ) : (
-                                <PlayCircle className="h-3.5 w-3.5" />
-                              )}
+                              {page.is_active ? <PauseCircle /> : <PlayCircle />}
                             </button>
                             <button
                               type="button"
                               disabled={isBusy}
                               onClick={() => handleDeletePage(page.id)}
                               aria-label={`Delete ${page.url}`}
-                              className="inline-flex items-center rounded-md border border-rose-500/30 px-2 py-1 text-xs text-rose-300 hover:bg-rose-950/60 disabled:opacity-50"
+                              title="Delete URL"
+                              className="btn btn-ghost btn-sm btn-icon hover:text-danger"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 />
                             </button>
                           </div>
                         </li>
@@ -485,6 +452,38 @@ export function CompetitorsPage() {
                     })}
                   </ul>
                 )}
+
+                {/* Add page URL */}
+                <form
+                  onSubmit={(e) => handleAddPage(e, comp.id)}
+                  className="flex flex-col gap-2 border-t border-line bg-canvas px-4 py-3 sm:flex-row sm:px-6"
+                >
+                  <input
+                    type="url"
+                    required
+                    aria-label={`New URL for ${comp.name}`}
+                    placeholder="https://competitor.com/pricing"
+                    value={draft.url}
+                    onChange={(e) => setDraft(comp.id, { url: e.target.value })}
+                    className="input input-sm flex-1"
+                  />
+                  <select
+                    aria-label="Page type"
+                    value={draft.page_type}
+                    onChange={(e) => setDraft(comp.id, { page_type: e.target.value })}
+                    className="select input-sm sm:w-36"
+                  >
+                    <option value="pricing">pricing</option>
+                    <option value="changelog">changelog</option>
+                    <option value="product">product</option>
+                    <option value="docs">docs</option>
+                    <option value="general">general</option>
+                  </select>
+                  <button type="submit" className="btn btn-secondary btn-sm">
+                    <Plus aria-hidden="true" />
+                    Add URL
+                  </button>
+                </form>
               </section>
             );
           })}

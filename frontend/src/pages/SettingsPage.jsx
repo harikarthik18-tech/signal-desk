@@ -1,12 +1,8 @@
 import React, { useState } from "react";
-import { Bot, Download, Settings as SettingsIcon, Trash2 } from "lucide-react";
+import { AlertTriangle, Download, Trash2 } from "lucide-react";
+import { CardHeader, Notice, PageHeader } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { KEYS, loadSettings, saveSettings } from "../lib/researchStore";
-
-const card = "rounded-2xl border border-[#ecdcc8] bg-white/85 p-5 shadow-sm backdrop-blur-sm sm:p-6";
-const FIELD =
-  "w-full rounded-xl border border-[#ddc9ae] bg-[#fdfaf3] px-3.5 py-2.5 text-sm text-[#241a12] placeholder-[#9b8a76] focus:border-[#67132b] focus:outline-none";
-const LABEL = "mb-1.5 block text-sm font-bold text-[#241a12]";
 
 const NOTIFICATION_OPTIONS = [
   { key: "researchCompleted", label: "Research completed" },
@@ -67,123 +63,130 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="space-y-6 text-[#241a12]">
-      <div>
-        <h1 className="font-display-serif flex items-center gap-3 text-3xl font-bold tracking-tight text-[#5c1126] sm:text-4xl">
-          <SettingsIcon className="h-8 w-8" />
-          Settings
-        </h1>
-        {notice && (
-          <p role="status" className="mt-3 inline-block rounded-full bg-emerald-100 px-4 py-1.5 text-sm font-semibold text-emerald-800">{notice}</p>
-        )}
-      </div>
+    <div className="page">
+      <PageHeader title="Settings" />
+
+      {notice && <Notice tone="success">{notice}</Notice>}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className={card}>
-          <h2 className="font-display-serif text-xl font-bold text-[#5c1126]">Account</h2>
-          <p className="mt-3 text-sm text-[#6b5844]">Signed in as</p>
-          <p className="font-bold">{user?.full_name || "SignalDesk founder"}</p>
-          <p className="text-sm text-[#6b5844]">{user?.email}</p>
-          <form className="mt-5 space-y-3" onSubmit={handlePassword}>
+        <section className="card">
+          <CardHeader title="Account" />
+          <div className="card-body">
+            <p className="text-sm text-fg-muted">Signed in as</p>
+            <p className="mt-0.5 font-medium text-fg">{user?.full_name || "SignalDesk founder"}</p>
+            <p className="text-sm text-fg-muted">{user?.email}</p>
+          </div>
+          <form className="space-y-4 border-t border-line px-4 py-4 sm:px-6 sm:py-6" onSubmit={handlePassword}>
+            <h3 className="text-sm font-medium text-fg">Change password</h3>
             <div>
-              <label htmlFor="settings-current-password" className={LABEL}>Current password</label>
-              <input id="settings-current-password" type="password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} className={FIELD} />
+              <label htmlFor="settings-current-password" className="field-label">Current password</label>
+              <input id="settings-current-password" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} className="input" />
             </div>
             <div>
-              <label htmlFor="settings-new-password" className={LABEL}>New password</label>
-              <input id="settings-new-password" type="password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} className={FIELD} placeholder="At least 8 characters" />
+              <label htmlFor="settings-new-password" className="field-label">New password</label>
+              <input id="settings-new-password" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} className="input" aria-describedby="settings-new-password-hint" />
+              <p id="settings-new-password-hint" className="field-hint">At least 8 characters.</p>
             </div>
             <div>
-              <label htmlFor="settings-confirm-password" className={LABEL}>Confirm new password</label>
-              <input id="settings-confirm-password" type="password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} className={FIELD} />
+              <label htmlFor="settings-confirm-password" className="field-label">Confirm new password</label>
+              <input id="settings-confirm-password" type="password" autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} className="input" />
             </div>
-            {pwError && <p role="alert" className="text-sm font-medium text-rose-600">{pwError}</p>}
-            <button type="submit" className="rounded-full bg-[#67132b] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#7d1a36]">
+            {pwError && (
+              <p role="alert" className="field-error">
+                <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                {pwError}
+              </p>
+            )}
+            <button type="submit" className="btn btn-primary">
               Change password
             </button>
           </form>
         </section>
 
-        <section className={card}>
-          <h2 className="font-display-serif flex items-center gap-2 text-xl font-bold text-[#5c1126]">
-            <Bot className="h-5 w-5" /> AI provider & models
-          </h2>
-          <dl className="mt-4 space-y-2.5 text-sm">
-            <div className="flex justify-between gap-3"><dt className="text-[#6b5844]">Provider</dt><dd className="font-bold">Ollama (self-hosted, open-weight)</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-[#6b5844]">Primary model</dt><dd className="font-bold">Qwen3 4B</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-[#6b5844]">Secondary model</dt><dd className="font-bold">Qwen2.5 3B</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-[#6b5844]">Runtime cost</dt><dd className="font-bold">Free — no API keys, no per-token charges</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-[#6b5844]">Secrets</dt><dd className="font-bold">Environment variables only (backend)</dd></div>
-          </dl>
-          <p className="mt-3 text-xs text-[#9b8a76]">
-            Token usage and provider latency are recorded on the backend `/metrics` endpoint.
-            Model names are configurable via `OLLAMA_PRIMARY_MODEL` / `OLLAMA_SECONDARY_MODEL`.
-          </p>
-        </section>
-
-        <section className={card}>
-          <h2 className="font-display-serif text-xl font-bold text-[#5c1126]">Notifications</h2>
-          <div className="mt-4 space-y-3">
-            {NOTIFICATION_OPTIONS.map((opt) => (
-              <label key={opt.key} className="flex cursor-pointer items-center gap-3 text-sm font-medium">
-                <input
-                  type="checkbox"
-                  checked={Boolean(settings.notifications?.[opt.key])}
-                  onChange={(e) =>
-                    update({ ...settings, notifications: { ...settings.notifications, [opt.key]: e.target.checked } })
-                  }
-                  className="h-4 w-4 accent-[#67132b]"
-                />
-                {opt.label}
-              </label>
-            ))}
-          </div>
-          <div className="mt-6">
-            <label htmlFor="settings-baseline" className={LABEL}>Manual-time baseline (minutes per task)</label>
-            <input
-              id="settings-baseline"
-              type="number"
-              min="1"
-              placeholder="Per-activity defaults used when empty"
-              value={settings.baselineMinutes ?? ""}
-              onChange={(e) => update({ ...settings, baselineMinutes: e.target.value === "" ? null : Number(e.target.value) })}
-              className={FIELD}
-            />
-            <p className="mt-1.5 text-xs text-[#9b8a76]">
-              Used for <em>estimated</em> time saved. Measured AI + review time is always reported separately on the dashboard.
+        <section className="card">
+          <CardHeader title="AI provider & models" />
+          <div className="card-body">
+            <dl className="divide-y divide-line text-sm">
+              {[
+                ["Provider", "Ollama (self-hosted, open-weight)"],
+                ["Primary model", "Qwen3 4B"],
+                ["Secondary model", "Qwen2.5 3B"],
+                ["Runtime cost", "Free — no API keys, no per-token charges"],
+                ["Secrets", "Environment variables only (backend)"],
+              ].map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-4 py-2.5 first:pt-0">
+                  <dt className="text-fg-muted">{k}</dt>
+                  <dd className="text-right font-medium text-fg">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-4 text-xs leading-relaxed text-fg-subtle">
+              Token usage and provider latency are recorded on the backend <code>/metrics</code> endpoint. Model
+              names are configurable via <code>OLLAMA_PRIMARY_MODEL</code> / <code>OLLAMA_SECONDARY_MODEL</code>.
             </p>
           </div>
         </section>
 
-        <section className={card}>
-          <h2 className="font-display-serif text-xl font-bold text-[#5c1126]">Privacy & your data</h2>
-          <p className="mt-2 text-sm leading-relaxed text-[#6b5844]">
-            Your research data is scoped to your account. Export everything stored for
-            this workspace on this device, or delete it completely.
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={handleExport}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#67132b] px-4 py-2 text-xs font-bold text-white hover:bg-[#7d1a36]"
-            >
-              <Download className="h-3.5 w-3.5" /> Export my data (JSON)
+        <section className="card">
+          <CardHeader title="Notifications" />
+          <div className="card-body space-y-6">
+            <fieldset className="space-y-3">
+              <legend className="sr-only">Notify me about</legend>
+              {NOTIFICATION_OPTIONS.map((opt) => (
+                <label key={opt.key} className="flex cursor-pointer items-center gap-3 text-sm text-fg">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settings.notifications?.[opt.key])}
+                    onChange={(e) =>
+                      update({ ...settings, notifications: { ...settings.notifications, [opt.key]: e.target.checked } })
+                    }
+                    className="checkbox"
+                  />
+                  {opt.label}
+                </label>
+              ))}
+            </fieldset>
+            <div>
+              <label htmlFor="settings-baseline" className="field-label">Manual-time baseline (minutes per task)</label>
+              <input
+                id="settings-baseline"
+                type="number"
+                min="1"
+                placeholder="Per-activity defaults used when empty"
+                value={settings.baselineMinutes ?? ""}
+                onChange={(e) => update({ ...settings, baselineMinutes: e.target.value === "" ? null : Number(e.target.value) })}
+                className="input sm:max-w-xs"
+              />
+              <p className="field-hint">
+                Used for <em>estimated</em> time saved. Measured AI + review time is always reported separately on the dashboard.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className="card">
+          <CardHeader title="Privacy & your data" />
+          <div className="card-body">
+            <p className="text-sm leading-relaxed text-fg-muted">
+              Your research data is scoped to your account. Export everything stored for this workspace on this
+              device, or delete it completely.
+            </p>
+          </div>
+          <div className="card-footer">
+            <button type="button" onClick={handleExport} className="btn btn-secondary">
+              <Download aria-hidden="true" /> Export my data (JSON)
             </button>
             {!confirmDelete ? (
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(true)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100"
-              >
-                <Trash2 className="h-3.5 w-3.5" /> Delete workspace data
+              <button type="button" onClick={() => setConfirmDelete(true)} className="btn btn-danger">
+                <Trash2 aria-hidden="true" /> Delete workspace data
               </button>
             ) : (
-              <span className="inline-flex items-center gap-2">
-                <span className="text-sm font-semibold text-rose-700">Delete everything on this device?</span>
-                <button type="button" onClick={handleDelete} className="rounded-full bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-500">
+              <span role="alert" className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium text-danger">Delete everything on this device?</span>
+                <button type="button" onClick={handleDelete} className="btn btn-danger">
                   Yes, delete &amp; sign out
                 </button>
-                <button type="button" onClick={() => setConfirmDelete(false)} className="rounded-full border border-[#ddc9ae] px-4 py-2 text-xs font-bold text-[#3d2c1c]">
+                <button type="button" onClick={() => setConfirmDelete(false)} className="btn btn-secondary">
                   Cancel
                 </button>
               </span>

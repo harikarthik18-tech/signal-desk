@@ -9,6 +9,10 @@ venv/
 
 # Environment & local databases
 .env
+.env.local
+.env.*.local
+frontend/.env.local
+frontend/.env.production.local
 *.db
 *.sqlite
 *.sqlite3

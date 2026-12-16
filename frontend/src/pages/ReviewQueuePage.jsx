@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   ExternalLink,
   Eye,
+  Loader2,
+  Minus,
   Pencil,
-  Quote,
+  Plus,
   RefreshCw,
   Repeat,
   ShieldAlert,
@@ -19,6 +22,8 @@ import {
   withAuthToken,
 } from "../api/client";
 import { EmptyState, ErrorBanner, LoadingState } from "../components/StateViews";
+import { Notice, PageHeader, StatusBadge } from "../components/ui";
+import { AgentDraftReview } from "../components/AgentDraftReview";
 
 const FILTERS = [
   { id: "pending", label: "Pending" },
@@ -91,41 +96,45 @@ export function ReviewQueuePage({ onReviewed }) {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold font-display-serif text-[#5c1126] sm:text-2xl">Human Review Center</h1>
-          <p className="text-sm text-[#6b5844]">
-            Verify evidence quotes and approve, edit, or reject findings before reporting.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={loadReviews}
-          disabled={loading}
-          className="inline-flex items-center gap-1.5 self-start rounded-lg border border-[#ddc9ae] bg-white/85 px-3 py-2 text-xs font-medium text-[#3d2c1c] hover:bg-[#f3e2d3] sm:self-auto"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </button>
+    <div className="page">
+      <PageHeader
+        title="Human Review Center"
+        description="Everything the agents produce waits here. Approve, edit or reject it before it reaches a report."
+        actions={
+          <button type="button" onClick={loadReviews} disabled={loading} className="btn btn-secondary">
+            <RefreshCw className={loading ? "animate-spin" : ""} aria-hidden="true" />
+            Refresh
+          </button>
+        }
+      />
+
+      {/* Filter tabs */}
+      <div role="group" aria-label="Filter findings" className="flex gap-1 overflow-x-auto border-b border-line">
+        {FILTERS.map((tab) => {
+          const active = filter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setFilter(tab.id)}
+              className={`-mb-px cursor-pointer border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors ${
+                active
+                  ? "border-fg font-medium text-fg"
+                  : "border-transparent text-fg-muted hover:border-line-strong hover:text-fg"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Filter Tabs */}
-      <div className="flex flex-wrap gap-2">
-        {FILTERS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setFilter(tab.id)}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-              filter === tab.id
-                ? "bg-[#67132b] text-white"
-                : "border border-[#ecdcc8] bg-white/85 text-[#4a3b2c] hover:bg-[#f3e2d3]"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+      <AgentDraftReview key={filter} filter={filter} onReviewed={onReviewed} />
+
+      <div>
+        <h2 className="section-title">Competitor scan findings</h2>
+        <p className="section-desc">Changes detected on tracked competitor pages, with the evidence quote.</p>
       </div>
 
       <ErrorBanner message={error} onRetry={loadReviews} />
@@ -138,7 +147,7 @@ export function ReviewQueuePage({ onReviewed }) {
           description="Findings appear here after a competitor page changes between scans."
         />
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {items.map((item) => {
             const isBusy = busyInsightId === item.insight_id;
             const isEditing = editingId === item.insight_id;
@@ -148,56 +157,31 @@ export function ReviewQueuePage({ onReviewed }) {
                 : item.summary || "AI summary unavailable";
 
             return (
-              <article
-                key={item.insight_id}
-                className="rounded-xl border border-[#ecdcc8] bg-white/85 p-4 sm:p-6"
-              >
+              <article key={item.insight_id} className="card overflow-hidden">
                 {/* Header */}
-                <div className="flex flex-col gap-2 border-b border-[#ecdcc8] pb-4 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-base font-bold text-[#241a12]">
-                        {item.competitor_name}
-                      </span>
-                      <span className="rounded bg-[#f3e2d3] px-2 py-0.5 text-[11px] text-[#4a3b2c]">
-                        {item.page_type}
-                      </span>
-                      {item.category && (
-                        <span className="rounded bg-[#8e1f3f]/20 px-2 py-0.5 text-[11px] text-[#67132b]">
-                          {item.category}
-                        </span>
+                <div className="card-header items-start">
+                  <div className="min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h3 className="mr-1 text-base font-semibold text-fg">{item.competitor_name}</h3>
+                      <span className="badge badge-outline">{item.page_type}</span>
+                      {item.category && <span className="badge">{item.category}</span>}
+                      {item.importance && <span className="badge">Importance: {item.importance}</span>}
+                      {item.is_verified ? (
+                        <StatusBadge tone="success" icon={CheckCircle2} label="Verified quote" />
+                      ) : (
+                        <StatusBadge tone="warning" icon={ShieldAlert} label="Unverified" />
                       )}
-                      {item.importance && (
-                        <span className="rounded bg-purple-100 px-2 py-0.5 text-[11px] uppercase text-purple-700">
-                          {item.importance}
-                        </span>
-                      )}
-                      <span
-                        className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium ${
-                          item.is_verified
-                            ? "bg-emerald-100 text-emerald-700"
-                            : "bg-amber-100 text-amber-700"
-                        }`}
-                      >
-                        {item.is_verified ? (
-                          <CheckCircle2 className="h-3 w-3" />
-                        ) : (
-                          <ShieldAlert className="h-3 w-3" />
-                        )}
-                        {item.is_verified ? "Verified quote" : "Unverified"}
-                      </span>
                       {item.analysis_status !== "analyzed" && (
-                        <span className="rounded bg-[#f3e2d3] px-2 py-0.5 text-[11px] text-amber-700">
-                          {item.analysis_status}
-                        </span>
+                        <StatusBadge tone="warning" icon={AlertTriangle} label={item.analysis_status} />
                       )}
                       {item.confidence != null && (
-                        <span className="rounded bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-700">
-                          Confidence: {item.confidence <= 1 ? `${Math.round(item.confidence * 100)}%` : item.confidence}
+                        <span className="badge">
+                          Confidence:{" "}
+                          {item.confidence <= 1 ? `${Math.round(item.confidence * 100)}%` : item.confidence}
                         </span>
                       )}
                       {extras[item.insight_id] && (
-                        <span className="rounded bg-[#67132b] px-2 py-0.5 text-[11px] font-bold text-white">
+                        <span className="badge badge-solid">
                           {extras[item.insight_id].status === "verification"
                             ? "Marked for verification"
                             : "More research requested"}
@@ -209,104 +193,97 @@ export function ReviewQueuePage({ onReviewed }) {
                       href={item.source_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex max-w-full items-center gap-1 text-xs text-[#67132b] hover:text-[#67132b]"
+                      className="inline-flex max-w-full items-center gap-1 font-mono text-xs text-fg-muted hover:text-fg hover:underline"
                     >
                       <span className="truncate">{item.source_url}</span>
-                      <ExternalLink className="h-3 w-3 shrink-0" />
+                      <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                     </a>
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs text-[#6b5844]">
-                    <span className="rounded-full border border-[#ddc9ae] px-2.5 py-0.5 capitalize text-[#3d2c1c]">
-                      {item.decision}
-                    </span>
-                    <span>{new Date(item.detected_at).toLocaleString()}</span>
+                  <div className="flex shrink-0 items-center gap-2 text-xs text-fg-subtle">
+                    <StatusBadge status={item.decision} label={item.decision} />
+                    <time dateTime={item.detected_at}>{new Date(item.detected_at).toLocaleString()}</time>
                   </div>
                 </div>
 
-                {/* Summary & Evidence Quote */}
-                <div className="mt-4 space-y-3">
+                {/* Summary, evidence and diff */}
+                <div className="card-body space-y-4">
                   <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6b5844]">
-                      Summary
-                    </div>
-                    <p className="mt-1 text-sm leading-relaxed text-[#241a12]">
-                      {displayedSummary}
-                    </p>
+                    <div className="eyebrow">Summary</div>
+                    <p className="mt-1 text-base leading-relaxed text-fg">{displayedSummary}</p>
                   </div>
 
                   {item.evidence_quote && (
-                    <blockquote className="flex items-start gap-2 rounded-lg border-l-4 border-[#67132b] bg-[#fdfaf3] p-3 text-xs text-[#3d2c1c]">
-                      <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#67132b]" />
-                      <span>“{item.evidence_quote}”</span>
-                    </blockquote>
+                    <figure>
+                      <figcaption className="eyebrow mb-1">Evidence quote</figcaption>
+                      <blockquote className="quote">“{item.evidence_quote}”</blockquote>
+                    </figure>
                   )}
 
                   {item.limitations && (
-                    <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                      <span className="font-bold">Limitations:</span> {item.limitations}
-                    </p>
+                    <Notice tone="warning">
+                      <span className="font-medium">Limitations:</span> {item.limitations}
+                    </Notice>
                   )}
 
-                  {/* Before / After Comparison */}
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    <div className="rounded-lg border border-rose-200 bg-rose-50 p-3">
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-rose-600">
-                        Before
+                    <div>
+                      <div className="eyebrow mb-1 flex items-center gap-1">
+                        <Minus className="h-3 w-3" aria-hidden="true" /> Before
                       </div>
-                      <pre className="mt-1.5 whitespace-pre-wrap break-words font-mono text-xs text-rose-800">
-                        {item.before_text || "(none removed)"}
-                      </pre>
+                      <pre className="code-block min-h-16">{item.before_text || "(none removed)"}</pre>
                     </div>
-                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3">
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-600">
-                        After
+                    <div>
+                      <div className="eyebrow mb-1 flex items-center gap-1">
+                        <Plus className="h-3 w-3" aria-hidden="true" /> After
                       </div>
-                      <pre className="mt-1.5 whitespace-pre-wrap break-words font-mono text-xs text-emerald-800">
+                      <pre className="code-block min-h-16 border-line-strong bg-surface">
                         {item.after_text || "(none added)"}
                       </pre>
                     </div>
                   </div>
 
                   {item.screenshot_url && (
-                    <figure className="overflow-hidden rounded-lg border border-[#ddc9ae] bg-white">
+                    <figure className="overflow-hidden rounded-md border border-line">
                       <img
                         src={withAuthToken(item.screenshot_url)}
                         alt={`Latest screenshot of ${item.competitor_name || "tracked page"}`}
                         className="max-h-80 w-full object-cover object-top"
                         loading="lazy"
                       />
-                      <figcaption className="border-t border-[#ecdcc8] px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-[#6b5844]">
+                      <figcaption className="border-t border-line px-3 py-2 text-xs text-fg-muted">
                         Latest page screenshot
                       </figcaption>
                     </figure>
                   )}
                 </div>
 
-                {/* Edit Drawer */}
+                {/* Edit panel */}
                 {isEditing && (
-                  <div className="mt-4 space-y-3 rounded-lg border border-[#67132b]/25 bg-[#fdfaf3] p-4">
+                  <div className="space-y-4 border-t border-line bg-canvas px-4 py-4 sm:px-6">
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-[#4a3b2c]">
+                      <label htmlFor={`edit-summary-${item.insight_id}`} className="field-label">
                         Edited summary
                       </label>
                       <textarea
+                        id={`edit-summary-${item.insight_id}`}
                         rows={3}
                         value={editedText}
                         onChange={(e) => setEditedText(e.target.value)}
-                        className="w-full rounded-lg border border-[#ddc9ae] bg-white/85 p-2.5 text-sm text-[#241a12] focus:border-[#67132b] focus:outline-none"
+                        className="textarea"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-[#4a3b2c]">
+                      <label htmlFor={`edit-notes-${item.insight_id}`} className="field-label">
                         Reviewer notes (optional)
                       </label>
                       <input
+                        id={`edit-notes-${item.insight_id}`}
                         type="text"
                         value={editNotes}
                         onChange={(e) => setEditNotes(e.target.value)}
                         placeholder="Why this edit was made..."
-                        className="w-full rounded-lg border border-[#ddc9ae] bg-white/85 px-3 py-2 text-sm text-[#241a12] focus:border-[#67132b] focus:outline-none"
+                        className="input"
                       />
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -320,25 +297,22 @@ export function ReviewQueuePage({ onReviewed }) {
                             notes: editNotes.trim() || undefined,
                           })
                         }
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#67132b] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#7d1a36] disabled:opacity-50"
+                        className="btn btn-primary btn-sm"
                       >
-                        <Check className="h-3.5 w-3.5" />
+                        {isBusy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Check aria-hidden="true" />}
                         Save & Approve
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingId(null)}
-                        className="rounded-lg border border-[#ddc9ae] px-3 py-2 text-xs text-[#4a3b2c] hover:bg-[#f3e2d3]"
-                      >
+                      <button type="button" onClick={() => setEditingId(null)} className="btn btn-secondary btn-sm">
                         Cancel
                       </button>
                     </div>
                   </div>
                 )}
 
+                {/* Reject panel */}
                 {rejectingId === item.insight_id && (
-                  <div className="mt-4 space-y-3 rounded-lg border border-rose-300 bg-rose-50 p-4">
-                    <label htmlFor={`reject-reason-${item.insight_id}`} className="block text-xs font-bold text-rose-800">
+                  <div className="space-y-3 border-t border-line bg-canvas px-4 py-4 sm:px-6">
+                    <label htmlFor={`reject-reason-${item.insight_id}`} className="field-label">
                       Reason for rejection *
                     </label>
                     <textarea
@@ -347,7 +321,7 @@ export function ReviewQueuePage({ onReviewed }) {
                       value={rejectReason}
                       onChange={(e) => setRejectReason(e.target.value)}
                       placeholder="Why is this finding being rejected? (required)"
-                      className="w-full rounded-lg border border-rose-300 bg-white p-2.5 text-sm text-[#241a12] focus:border-rose-500 focus:outline-none"
+                      className="textarea"
                     />
                     <div className="flex gap-2">
                       <button
@@ -360,42 +334,36 @@ export function ReviewQueuePage({ onReviewed }) {
                             notes: rejectReason.trim(),
                           });
                         }}
-                        className="rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                        className="btn btn-danger btn-sm"
                       >
                         Confirm reject
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setRejectingId(null)}
-                        className="rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs text-rose-700 hover:bg-rose-100"
-                      >
+                      <button type="button" onClick={() => setRejectingId(null)} className="btn btn-secondary btn-sm">
                         Cancel
                       </button>
                     </div>
                   </div>
                 )}
 
-                {/* Decision Buttons */}
+                {/* Decision buttons */}
                 {!isEditing && (
-                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#ecdcc8] pt-4">
+                  <div className="card-footer">
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() =>
-                        submitDecision(item.insight_id, { decision: "approved" })
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                      onClick={() => submitDecision(item.insight_id, { decision: "approved" })}
+                      className="btn btn-primary btn-sm"
                     >
-                      <Check className="h-3.5 w-3.5" />
+                      {isBusy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Check aria-hidden="true" />}
                       Approve
                     </button>
                     <button
                       type="button"
                       disabled={isBusy}
                       onClick={() => startEdit(item)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#ddc9ae] bg-[#f3e2d3] px-3.5 py-2 text-xs font-semibold text-[#241a12] hover:bg-[#f3e2d3] disabled:opacity-50"
+                      className="btn btn-secondary btn-sm"
                     >
-                      <Pencil className="h-3.5 w-3.5" />
+                      <Pencil aria-hidden="true" />
                       Edit
                     </button>
                     <button
@@ -405,52 +373,45 @@ export function ReviewQueuePage({ onReviewed }) {
                         setRejectingId(item.insight_id);
                         setRejectReason("");
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                      className="btn btn-danger btn-sm"
                     >
-                      <X className="h-3.5 w-3.5" />
+                      <X aria-hidden="true" />
                       Reject
                     </button>
+                    <span className="mx-1 hidden h-5 w-px bg-line sm:block" aria-hidden="true" />
                     <button
                       type="button"
                       disabled={isBusy}
                       onClick={() => setExtra(item.insight_id, "more-research")}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#ddc9ae] bg-white px-3.5 py-2 text-xs font-semibold text-[#3d2c1c] hover:border-[#67132b] disabled:opacity-50"
+                      className="btn btn-ghost btn-sm"
                     >
-                      <Repeat className="h-3.5 w-3.5" />
+                      <Repeat aria-hidden="true" />
                       Request More Research
                     </button>
                     <button
                       type="button"
                       disabled={isBusy}
                       onClick={() => setExtra(item.insight_id, "verification")}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#ddc9ae] bg-white px-3.5 py-2 text-xs font-semibold text-[#3d2c1c] hover:border-[#67132b] disabled:opacity-50"
+                      className="btn btn-ghost btn-sm"
                     >
-                      <Eye className="h-3.5 w-3.5" />
+                      <Eye aria-hidden="true" />
                       Mark for Verification
                     </button>
                   </div>
                 )}
 
-                {/* Reviewer Audit Trail */}
+                {/* Reviewer audit trail */}
                 {(item.reviewer_name || item.original_ai_text) && (
-                  <div className="mt-4 space-y-1 rounded-lg bg-[#fdfaf3] p-3 text-xs text-[#6b5844]">
+                  <div className="space-y-1 border-t border-line bg-canvas px-4 py-3 text-xs text-fg-muted sm:px-6">
                     {item.reviewer_name && (
                       <div>
-                        Reviewed by{" "}
-                        <span className="font-medium text-[#3d2c1c]">
-                          {item.reviewer_name}
-                        </span>
-                        {item.reviewed_at && (
-                          <> on {new Date(item.reviewed_at).toLocaleString()}</>
-                        )}
+                        Reviewed by <span className="font-medium text-fg">{item.reviewer_name}</span>
+                        {item.reviewed_at && <> on {new Date(item.reviewed_at).toLocaleString()}</>}
                       </div>
                     )}
                     {item.original_ai_text && (
                       <div>
-                        <span className="font-medium text-[#4a3b2c]">
-                          Original AI text:
-                        </span>{" "}
-                        {item.original_ai_text}
+                        <span className="font-medium text-fg">Original AI text:</span> {item.original_ai_text}
                       </div>
                     )}
                   </div>

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING, List, Optional
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -17,7 +17,13 @@ class TrackedPage(Base):
 
     __tablename__ = "tracked_pages"
     __table_args__ = (
-        UniqueConstraint("competitor_id", "url", name="uq_tracked_pages_competitor_url"),
+        Index(
+            "uq_tracked_pages_competitor_url",
+            "competitor_id",
+            "url",
+            unique=True,
+            mysql_length={"url": 512},
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)

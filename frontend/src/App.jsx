@@ -3,6 +3,7 @@ import { fetchDashboard } from "./api/client";
 import { Layout } from "./components/Layout";
 import { LoadingState } from "./components/StateViews";
 import { AuthProvider, useAuth } from "./context/AuthContext";
+import { countPendingDrafts } from "./components/AgentDraftReview";
 import { AiStudioPage } from "./pages/AiStudioPage";
 import { CompetitorsPage } from "./pages/CompetitorsPage";
 import { CustomerInsightsPage } from "./pages/CustomerInsightsPage";
@@ -30,8 +31,9 @@ export function AuthenticatedShell() {
     if (!user) return;
     try {
       const dash = await fetchDashboard();
-      setPendingCount(dash?.counts?.pending_reviews_count || 0);
+      setPendingCount((dash?.counts?.pending_reviews_count || 0) + countPendingDrafts());
     } catch {
+      setPendingCount(countPendingDrafts());
       // Non-blocking badge refresh
     }
   }, [user]);
@@ -42,8 +44,10 @@ export function AuthenticatedShell() {
 
   if (initializing) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f7f0e6] p-6">
-        <LoadingState message="Restoring your session..." />
+      <div className="mx-auto flex min-h-screen w-full max-w-3xl items-center p-6">
+        <div className="w-full">
+          <LoadingState message="Restoring your session..." />
+        </div>
       </div>
     );
   }
@@ -70,7 +74,7 @@ export function AuthenticatedShell() {
     >
       {activeTab === "dashboard" && <DashboardPage onNavigate={setActiveTab} />}
       {activeTab === "agent" && <ResearchAgentPage onNavigate={setActiveTab} />}
-      {activeTab === "market" && <AiStudioPage initialActivity="market" />}
+      {activeTab === "market" && <AiStudioPage initialActivity="market" onNavigate={setActiveTab} />}
       {activeTab === "customers" && <CustomerInsightsPage />}
       {activeTab === "opportunities" && <OpportunityDiscoveryPage />}
       {activeTab === "competitors" && <CompetitorsPage />}

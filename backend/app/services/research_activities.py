@@ -12,8 +12,18 @@ unit-testable without a Temporal server.
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
-from temporalio import activity
+try:
+    from temporalio import activity
+except ImportError:  # pragma: no cover - optional when TEMPORAL_ENABLED=false
+    class _NoOpActivity:
+        @staticmethod
+        def defn(fn):
+            return fn
 
+    activity = _NoOpActivity()  # type: ignore[assignment]
+
+from app.core.config import get_settings
+from app.services.tavily import tavily_search
 from app.services.url_guard import UnsafeURLError, validate_public_url_sync
 
 _STOPWORDS = {
@@ -83,6 +93,34 @@ async def collect_sources(inputs: dict) -> dict:
                 "retrieved_at": datetime.now(timezone.utc).isoformat(),
             }
         )
+    if get_settings().tavily_api_key:
+        query_parts = [
+            _text(inputs, "topic"),
+            _text(inputs, "industry"),
+            _text(inputs, "targetLocation"),
+            _text(inputs, "objective"),
+        ]
+        search_query = " ".join(p for p in query_parts if p).strip()
+        if search_query:
+            seen_urls = {s["url"] for s in sources}
+            web_hits = await tavily_search(search_query, max_results=5)
+            for hit in web_hits:
+                url = hit.get("url", "")
+                if url and url not in seen_urls:
+                    try:
+                        validate_public_url_sync(url)
+                    except Exception:
+                        continue
+                    seen_urls.add(url)
+                    sources.append(
+                        {
+                            "url": url,
+                            "title": hit.get("title") or urlparse(url).hostname or url,
+                            "snippet": hit.get("content") or "",
+                            "retrieved_at": datetime.now(timezone.utc).isoformat(),
+                        }
+                    )
+
     missing = []
     if not sources:
         missing.append("No usable source URLs provided — findings are a research plan, not collected evidence.")

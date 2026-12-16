@@ -96,6 +96,32 @@ export function saveProfile(profile) {
   writeJson(KEYS.profile, profile);
 }
 
+/** True once the founder has saved at least the basics of their profile. */
+export function hasProfile(profile = loadProfile()) {
+  return Boolean(
+    String(profile?.description || "").trim() || String(profile?.product || "").trim()
+  );
+}
+
+/** Builds default inputs for an activity from the saved profile. */
+export function profileDefaults(profile = loadProfile()) {
+  const p = profile || {};
+  const join = (...parts) => parts.map((x) => String(x || "").trim()).filter(Boolean).join(" — ");
+  const competitorNames = Array.isArray(p.competitors) ? p.competitors.join(", ") : "";
+  return {
+    startupName: p.startupName || "",
+    industry: p.industry || "",
+    targetLocation: p.targetLocation || "",
+    targetAudience: p.targetAudience || "",
+    product: p.product || p.description || "",
+    description: p.description || "",
+    market: join(p.industry, p.targetLocation) || p.description || "",
+    icp: join(p.targetAudience, p.targetLocation),
+    competitors: competitorNames,
+    goals: p.goals || "",
+  };
+}
+
 /**
  * Genuine time-saved totals from measured runs only.
  * A run contributes only once it has a review decision (reviewedAt set):

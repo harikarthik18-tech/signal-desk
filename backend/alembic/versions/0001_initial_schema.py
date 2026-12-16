@@ -63,7 +63,13 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["competitor_id"], ["competitors.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("competitor_id", "url", name="uq_tracked_pages_competitor_url"),
+    )
+    op.create_index(
+        "uq_tracked_pages_competitor_url",
+        "tracked_pages",
+        ["competitor_id", "url"],
+        unique=True,
+        mysql_length={"url": 512},
     )
     op.create_index("ix_tracked_pages_id", "tracked_pages", ["id"])
     op.create_index("ix_tracked_pages_user_id", "tracked_pages", ["user_id"])
@@ -204,6 +210,7 @@ def downgrade() -> None:
     op.drop_index("ix_tracked_pages_competitor_id", table_name="tracked_pages")
     op.drop_index("ix_tracked_pages_user_id", table_name="tracked_pages")
     op.drop_index("ix_tracked_pages_id", table_name="tracked_pages")
+    op.drop_index("uq_tracked_pages_competitor_url", table_name="tracked_pages")
     op.drop_table("tracked_pages")
 
     op.drop_index("ix_competitors_user_id", table_name="competitors")

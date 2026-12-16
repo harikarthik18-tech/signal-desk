@@ -30,6 +30,7 @@ vi.mock("../api/client", async () => {
     listReports: vi.fn(),
     generateReport: vi.fn(),
     askResearchChat: vi.fn(),
+    onboardStartup: vi.fn(),
   };
 });
 
@@ -393,5 +394,158 @@ describe("SignalDesk AI Phase 5 UI", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
+  });
+
+  it("renders all countries in the Target location dropdown on Startup Profile", async () => {
+    const { StartupProfilePage } = await import("../pages/StartupProfilePage");
+    render(<StartupProfilePage />);
+
+    const select = screen.getByLabelText("Target location");
+    expect(select.tagName).toBe("SELECT");
+    expect(screen.getByRole("option", { name: "Global / Worldwide" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "India" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "United States" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Zimbabwe" })).toBeInTheDocument();
+    expect(select.querySelectorAll("option").length).toBeGreaterThan(240);
+
+    fireEvent.change(select, { target: { value: "India" } });
+    expect(select.value).toBe("India");
+  });
+
+  it("drafts a profile from quick setup and tracks the competitors the founder keeps", async () => {
+    apiClient.onboardStartup.mockResolvedValue({
+      profile: {
+        startupName: "InvoiceKit",
+        description: "Invoicing for freelancers.",
+        industry: "Fintech",
+        stage: "Idea",
+        targetAudience: "Freelance designers",
+        targetLocation: "India",
+        product: "Invoicing app",
+        goals: "",
+        website: "invoicekit.example",
+      },
+      competitors: [
+        { name: "FreshBooks", website: "https://freshbooks.com", reason: "Same niche" },
+        { name: "NotReal", website: "", reason: "Guess" },
+      ],
+      sources: [],
+      used_website: true,
+    });
+    apiClient.createCompetitor.mockResolvedValue({ id: 7, name: "FreshBooks" });
+    apiClient.addTrackedPage.mockResolvedValue({ id: 1 });
+
+    const { StartupProfilePage } = await import("../pages/StartupProfilePage");
+    render(<StartupProfilePage />);
+
+    fireEvent.change(screen.getByLabelText(/Your website, or what your startup does/), {
+      target: { value: "invoicekit.example" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Draft my profile/i }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Startup name")).toHaveValue("InvoiceKit");
+    });
+    expect(apiClient.onboardStartup).toHaveBeenCalledWith({
+      website: "invoicekit.example",
+      description: "",
+      customer: "",
+      competitors: "",
+    });
+
+    // The founder rejects one suggestion before saving.
+    fireEvent.click(screen.getByRole("checkbox", { name: /NotReal/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Save profile & track 1 competitor/i }));
+
+    await waitFor(() => {
+      expect(apiClient.addTrackedPage).toHaveBeenCalledWith(7, {
+        url: "https://freshbooks.com",
+        page_type: "general",
+      });
+    });
+    expect(apiClient.createCompetitor).toHaveBeenCalledTimes(1);
+    expect(apiClient.createCompetitor).toHaveBeenCalledWith({ name: "FreshBooks", domain: "freshbooks.com" });
+    const stored = JSON.parse(localStorage.getItem("signaldesk_startup_profile"));
+    expect(stored.startupName).toBe("InvoiceKit");
+    expect(stored.competitors).toEqual(["FreshBooks"]);
+  });
+
+  it("fills AI Studio forms from the saved profile so a run needs no typing", async () => {
+    localStorage.setItem(
+      "signaldesk_startup_profile",
+      JSON.stringify({
+        description: "Invoicing for freelancers.",
+        industry: "Fintech",
+        targetLocation: "India",
+        targetAudience: "Freelance designers",
+        product: "Invoicing app",
+        competitors: ["FreshBooks"],
+      })
+    );
+    const { AiStudioPage } = await import("../pages/AiStudioPage");
+    render(<AiStudioPage initialActivity="market" />);
+
+    expect(screen.getByText(/Everything this needs is already in your profile/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Competitors/)).toHaveValue("FreshBooks");
+    const generate = screen.getByRole("button", { name: /Generate draft/i });
+    expect(generate).toBeEnabled();
+    fireEvent.click(generate);
+    await waitFor(() => {
+      expect(screen.getByText(/MARKET RESEARCH — Fintech — India/)).toBeInTheDocument();
+    });
+  });
+
+  it("lists research drafts in the Human Review Center and records the decision", async () => {
+    apiClient.listReviews.mockResolvedValue([]);
+    localStorage.setItem(
+      "signaldesk_agent_runs",
+      JSON.stringify([
+        {
+          id: "r1",
+          activity: "research",
+          inputs: { topic: "Invoicing tools in India" },
+          output: "RESEARCH FINDINGS — Invoicing tools in India",
+          status: "draft",
+          createdAt: new Date().toISOString(),
+          aiSeconds: 4,
+          reviewedAt: null,
+          reviewSeconds: null,
+        },
+      ])
+    );
+    const onReviewed = vi.fn();
+    const { ReviewQueuePage } = await import("../pages/ReviewQueuePage");
+    render(<ReviewQueuePage onReviewed={onReviewed} />);
+
+    expect(screen.getByRole("heading", { name: "Invoicing tools in India" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Approve draft/i }));
+
+    const stored = JSON.parse(localStorage.getItem("signaldesk_agent_runs"));
+    expect(stored[0].status).toBe("approved");
+    expect(stored[0].reviewedAt).toBeTruthy();
+    expect(onReviewed).toHaveBeenCalled();
+    expect(screen.getByText(/No drafts waiting/)).toBeInTheDocument();
+  });
+
+  it("renders agent Markdown as headings, tables and links, never raw HTML", async () => {
+    const { Markdown } = await import("../components/Markdown");
+    const md = [
+      "**Research Summary**",
+      "",
+      "## 1. Tools",
+      "",
+      "| Tool | Source |",
+      "|------|--------|",
+      "| QuickBooks | <https://example.com/qb> |",
+      "",
+      "<script>alert(1)</script>",
+    ].join("\n");
+    const { container } = render(<Markdown>{md}</Markdown>);
+    expect(screen.getByRole("heading", { level: 2, name: "1. Tools" })).toBeInTheDocument();
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Tool" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "https://example.com/qb" })).toHaveAttribute("rel", "noopener noreferrer");
+    expect(container.querySelector("strong")).toHaveTextContent("Research Summary");
+    expect(container.querySelector("script")).toBeNull();
   });
 });

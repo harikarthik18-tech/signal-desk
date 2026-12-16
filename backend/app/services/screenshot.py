@@ -52,12 +52,26 @@ def hamming_distance(hash_a: Optional[str], hash_b: Optional[str]) -> Optional[i
 
 
 def save_screenshot(data: bytes, tracked_page_id: int, settings: Optional[Settings] = None) -> str:
-    """Persist screenshot PNG under screenshots/{page_id}/{ts}_{uuid}.png; return path string."""
-    base = get_screenshots_dir(settings)
-    dest_dir = base / str(tracked_page_id)
-    dest_dir.mkdir(parents=True, exist_ok=True)
+    """Persist screenshot PNG to Cloudinary (when configured) or local disk."""
+    cfg = settings or get_settings()
     ts = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
     name = f"{ts}_{uuid.uuid4().hex}.png"
+
+    from app.services.object_storage import ObjectStorageService
+
+    storage = ObjectStorageService(cfg)
+    if storage.is_cloudinary_configured:
+        uploaded = storage.put_bytes(
+            f"screenshots/page_{tracked_page_id}/{name}",
+            data,
+            content_type="image/png",
+        )
+        if uploaded:
+            return uploaded
+
+    base = get_screenshots_dir(cfg)
+    dest_dir = base / str(tracked_page_id)
+    dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / name
     dest.write_bytes(data)
     return str(dest)

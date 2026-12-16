@@ -336,6 +336,7 @@ async def _call_ollama_chat(
     breaker_purpose: str = "analysis",
     settings: Optional[Settings] = None,
     redis_url: Optional[str] = None,
+    api_key: Optional[str] = None,
 ) -> str:
     breaker = _resolve_circuit_breaker(
         base_url=base_url,
@@ -350,24 +351,40 @@ async def _call_ollama_chat(
         _record_breaker_state(model, breaker)
         raise ModelUnavailableError("AI circuit breaker is open.")
 
-    endpoint = f"{base_url.rstrip('/')}/api/chat"
-    payload = {
-        "model": model,
-        "stream": False,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ],
-    }
-    if json_mode:
-        payload["format"] = "json"
+    is_openai_compatible = bool(api_key)
+    headers: Dict[str, str] = {}
+    if is_openai_compatible:
+        endpoint = f"{base_url.rstrip('/')}/chat/completions"
+        headers["Authorization"] = f"Bearer {api_key}"
+        payload: Dict[str, Any] = {
+            "model": model,
+            "temperature": 0.2,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        }
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
+    else:
+        endpoint = f"{base_url.rstrip('/')}/api/chat"
+        payload = {
+            "model": model,
+            "stream": False,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        }
+        if json_mode:
+            payload["format"] = "json"
 
     owns_client = http_client is None
     client = http_client or httpx.AsyncClient(timeout=timeout_seconds)
     effective_redis_url = redis_url
     if effective_redis_url is None:
         try:
-            effective_redis_url = (settings or get_settings()).redis_url
+            effective_redis_url = (settings or get_settings()).resolved_redis_url()
         except Exception:
             effective_redis_url = None
 
@@ -378,28 +395,28 @@ async def _call_ollama_chat(
             async with _ollama_concurrency_slot(
                 max_concurrency, timeout_seconds=timeout_seconds, redis_url=effective_redis_url
             ):
-                response = await client.post(endpoint, json=payload)
+                response = await client.post(endpoint, json=payload, headers=headers or None)
         except (httpx.TimeoutException, httpx.TransportError) as exc:
             breaker.record_failure()
             OLLAMA_CIRCUIT_BREAKER_FAILURES_TOTAL.labels(model=model, outcome="failure").inc()
             _record_breaker_state(model, breaker)
-            raise ModelUnavailableError(f"Ollama request error: {exc}") from exc
+            raise ModelUnavailableError(f"AI request error: {exc}") from exc
         finally:
             if owns_client:
                 await client.aclose()
 
-        if response.status_code >= 500 or response.status_code == 404:
+        if response.status_code >= 500 or response.status_code == 404 or response.status_code == 429:
             breaker.record_failure()
             OLLAMA_CIRCUIT_BREAKER_FAILURES_TOTAL.labels(model=model, outcome="failure").inc()
             _record_breaker_state(model, breaker)
             raise ModelUnavailableError(
-                f"Ollama returned HTTP {response.status_code} for model '{model}'."
+                f"AI provider returned HTTP {response.status_code} for model '{model}'."
             )
         if response.status_code >= 400:
             breaker.record_failure()
             OLLAMA_CIRCUIT_BREAKER_FAILURES_TOTAL.labels(model=model, outcome="failure").inc()
             _record_breaker_state(model, breaker)
-            raise ModelUnavailableError(f"Ollama rejected request ({response.status_code}).")
+            raise ModelUnavailableError(f"AI provider rejected request ({response.status_code}).")
 
         breaker.record_success()
         _record_breaker_state(model, breaker)
@@ -408,7 +425,14 @@ async def _call_ollama_chat(
             body = response.json()
         except ValueError as exc:
             outcome = "invalid_json"
-            raise InvalidAIJSONError(f"Non-JSON envelope from Ollama: {exc}") from exc
+            raise InvalidAIJSONError(f"Non-JSON envelope from AI provider: {exc}") from exc
+
+        if is_openai_compatible and isinstance(body, dict):
+            choices = body.get("choices")
+            if isinstance(choices, list) and choices:
+                msg = choices[0].get("message") if isinstance(choices[0], dict) else None
+                if isinstance(msg, dict) and isinstance(msg.get("content"), str):
+                    return msg["content"]
 
         message = body.get("message") if isinstance(body, dict) else None
         if isinstance(message, dict) and isinstance(message.get("content"), str):
@@ -416,7 +440,7 @@ async def _call_ollama_chat(
         if isinstance(body, dict) and isinstance(body.get("response"), str):
             return body["response"]
         outcome = "invalid_json"
-        raise InvalidAIJSONError("Missing message content in Ollama response.")
+        raise InvalidAIJSONError("Missing message content in AI response.")
     finally:
         OLLAMA_REQUESTS_TOTAL.labels(model=model, outcome=outcome).inc()
         OLLAMA_REQUEST_DURATION_SECONDS.labels(model=model, outcome=outcome).observe(
@@ -443,6 +467,7 @@ async def _run_model_with_json_retries(
     settings: Settings,
     circuit_breaker: CircuitBreaker,
     http_client: Optional[httpx.AsyncClient],
+    api_key: Optional[str] = None,
 ) -> Tuple[Optional[AIAnalysisOutput], Optional[str], Optional[str]]:
     """Run one model with up to `ollama_json_max_retries` stricter prompts.
 
@@ -467,7 +492,8 @@ async def _run_model_with_json_retries(
             circuit_breaker=circuit_breaker,
             http_client=http_client,
             settings=settings,
-            redis_url=settings.redis_url,
+            redis_url=settings.resolved_redis_url(),
+            api_key=api_key,
         )
         last_raw = raw
         try:
@@ -551,18 +577,24 @@ async def analyze_change(
         else None
     )
 
-    raw_candidates = [
-        (cfg.ollama_base_url, cfg.ollama_primary_model),
-        (cfg.resolved_ollama_secondary_url(), cfg.ollama_secondary_model),
-    ]
+    if cfg.groq_api_key:
+        raw_candidates = [
+            (cfg.groq_base_url, cfg.groq_primary_model, cfg.groq_api_key),
+            (cfg.groq_base_url, cfg.groq_secondary_model, cfg.groq_api_key),
+        ]
+    else:
+        raw_candidates = [
+            (cfg.ollama_base_url, cfg.ollama_primary_model, ""),
+            (cfg.resolved_ollama_secondary_url(), cfg.ollama_secondary_model, ""),
+        ]
     # De-duplicate identical (base_url, model) candidates, preserving order.
     candidates = []
     _seen_candidates = set()
-    for _url, _model in raw_candidates:
-        _key = ((_url or "").rstrip("/"), _model or "")
-        if _key not in _seen_candidates:
-            _seen_candidates.add(_key)
-            candidates.append((_url, _model))
+    for _url, _model, _key in raw_candidates:
+        _dedup = ((_url or "").rstrip("/"), _model or "")
+        if _dedup not in _seen_candidates:
+            _seen_candidates.add(_dedup)
+            candidates.append((_url, _model, _key))
 
     # Breaker resolution:
     # - Caller-injected breaker: seed an ephemeral per-call registry with it
@@ -579,7 +611,7 @@ async def analyze_change(
             recovery_timeout_seconds=circuit_breaker.recovery_timeout_seconds,
             clock=time.monotonic,
         )
-        for _i, (_url, _model) in enumerate(candidates):
+        for _i, (_url, _model, _key) in enumerate(candidates):
             if _model:
                 if _i == 0:
                     ephemeral_registry.seed(_url, _model, circuit_breaker)
@@ -599,7 +631,7 @@ async def analyze_change(
     invalid_json_info: Optional[Dict[str, Any]] = None
     last_unavailable_error: Optional[str] = None
 
-    for base_url, model_name in candidates:
+    for base_url, model_name, api_key in candidates:
         if not model_name:
             continue
         try:
@@ -610,6 +642,7 @@ async def analyze_change(
                 settings=cfg,
                 circuit_breaker=_breaker_for(base_url, model_name),
                 http_client=http_client,
+                api_key=api_key or None,
             )
             model_used = model_name
             if parsed is not None:

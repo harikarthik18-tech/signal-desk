@@ -49,6 +49,10 @@ def test_research_workflow_endpoints_503_when_disabled(client: TestClient) -> No
     assert start.status_code == 503
     status_res = client.get("/api/research/workflows/research-1-abc", headers=headers)
     assert status_res.status_code == 503
+    # The UI asks this first so it can skip the workflow call without a 503.
+    flag = client.get("/api/research/status", headers=headers)
+    assert flag.status_code == 200
+    assert flag.json() == {"temporal_enabled": False}
 
 
 def test_research_workflow_endpoints_require_auth(client: TestClient) -> None:
@@ -110,6 +114,9 @@ def test_activity_pipeline_produces_findings() -> None:
 
 
 def test_workflow_and_worker_modules_import() -> None:
+    import pytest
+
+    pytest.importorskip("temporalio.workflow")
     from app.workflows.research import ResearchAgentWorkflow
     from app.workflows.worker import main  # noqa: F401
 

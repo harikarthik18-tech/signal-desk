@@ -4,6 +4,7 @@ import uuid
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes.agent import router as agent_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.chat import router as chat_router
 from app.api.routes.collection import router as collection_router
@@ -86,6 +87,7 @@ def create_app() -> FastAPI:
     app.include_router(reports_router)
     app.include_router(chat_router)
     app.include_router(digest_router)
+    app.include_router(agent_router)
     app.include_router(research_workflows_router)
 
     @app.get("/metrics", include_in_schema=False)

@@ -1,22 +1,13 @@
 import React, { useState } from "react";
-import { Lightbulb, Plus, Radar, SearchCheck, Trash2 } from "lucide-react";
+import { AlertTriangle, Lightbulb, Plus, Radar, Trash2 } from "lucide-react";
+import { EmptyState } from "../components/StateViews";
+import { CardHeader, Notice, PageHeader, StatusBadge } from "../components/ui";
 import {
   loadCustomerInsights,
   loadOpportunities,
   loadRuns,
   saveOpportunities,
 } from "../lib/researchStore";
-
-const card = "rounded-2xl border border-[#ecdcc8] bg-white/85 p-5 shadow-sm backdrop-blur-sm sm:p-6";
-const FIELD =
-  "w-full rounded-xl border border-[#ddc9ae] bg-[#fdfaf3] px-3.5 py-2.5 text-sm text-[#241a12] placeholder-[#9b8a76] focus:border-[#67132b] focus:outline-none";
-const LABEL = "mb-1.5 block text-sm font-bold text-[#241a12]";
-
-const STATUS_STYLES = {
-  saved: "bg-sky-100 text-sky-800",
-  investigating: "bg-amber-100 text-amber-800",
-  rejected: "bg-rose-100 text-rose-800",
-};
 
 export function OpportunityDiscoveryPage() {
   const [rows, setRows] = useState(() => loadOpportunities());
@@ -93,117 +84,117 @@ export function OpportunityDiscoveryPage() {
     persist(rows.map((r) => (r.id === id ? { ...r, notes } : r)));
 
   return (
-    <div className="space-y-6 text-[#241a12]">
-      <div>
-        <h1 className="font-display-serif flex items-center gap-3 text-3xl font-bold tracking-tight text-[#5c1126] sm:text-4xl">
-          <Lightbulb className="h-8 w-8" />
-          Opportunity Discovery
-        </h1>
-        <p className="mt-2 max-w-2xl text-[15px] text-[#6b5844]">
-          Market gaps and business opportunities combined from your market research,
-          competitor analysis and customer insights — each with evidence and its uncertainty.
-          AI suggestions here are hypotheses, never guarantees.
-        </p>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className={card}>
-          <p className="text-xs font-bold uppercase tracking-wide text-[#8a6f52]">Approved findings</p>
-          <p className="font-display-serif mt-1 text-3xl font-bold text-[#5c1126]">{approvedRuns.length}</p>
-        </div>
-        <div className={card}>
-          <p className="text-xs font-bold uppercase tracking-wide text-[#8a6f52]">Customer problem themes</p>
-          <p className="font-display-serif mt-1 text-3xl font-bold text-[#5c1126]">{topThemes.length}</p>
-        </div>
-        <div className={card}>
-          <p className="text-xs font-bold uppercase tracking-wide text-[#8a6f52]">Opportunities saved</p>
-          <p className="font-display-serif mt-1 text-3xl font-bold text-[#5c1126]">
-            {rows.filter((r) => r.status !== "rejected").length}
-          </p>
-        </div>
-      </div>
-
-      <section className={card}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-display-serif flex items-center gap-2 text-xl font-bold text-[#5c1126]">
-            <SearchCheck className="h-5 w-5" /> Suggest from my data
-          </h2>
-          <button
-            type="button"
-            onClick={suggestFromInsights}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#67132b] px-4 py-2 text-xs font-bold text-white hover:bg-[#7d1a36]"
-          >
-            <Radar className="h-3.5 w-3.5" /> Suggest opportunities
+    <div className="page">
+      <PageHeader
+        title="Opportunity Discovery"
+        description="Press Suggest and the agent turns your approved findings and customer feedback into opportunities, each with its evidence and what is still unknown. You decide which to keep."
+        actions={
+          <button type="button" onClick={suggestFromInsights} className="btn btn-primary">
+            <Radar aria-hidden="true" /> Suggest opportunities
           </button>
-        </div>
-        {notice && <p role="status" className="mt-3 text-sm font-medium text-[#67132b]">{notice}</p>}
+        }
+      />
+
+      {notice && <Notice>{notice}</Notice>}
+
+      <section aria-label="Summary" className="card overflow-hidden">
+        <dl className="grid grid-cols-1 gap-px bg-line sm:grid-cols-3">
+          {[
+            { label: "Approved findings", value: approvedRuns.length },
+            { label: "Customer problem themes", value: topThemes.length },
+            { label: "Opportunities saved", value: rows.filter((r) => r.status !== "rejected").length },
+          ].map((s) => (
+            <div key={s.label} className="bg-surface p-4">
+              <dt className="text-sm text-fg-muted">{s.label}</dt>
+              <dd className="mt-1 text-2xl font-semibold tabular-nums text-fg">{s.value}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
-      <section className={card}>
-        <h2 className="font-display-serif text-xl font-bold text-[#5c1126]">Add an opportunity manually</h2>
-        <form className="mt-4 grid gap-4 sm:grid-cols-2" onSubmit={handleAdd}>
-          <div>
-            <label htmlFor="opp-title" className={LABEL}>Opportunity title *</label>
-            <input id="opp-title" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. One-click invoice reminders for freelancers" className={FIELD} />
+      <details className="card">
+        <summary className="card-header cursor-pointer text-sm font-medium text-fg">
+          Add your own opportunity
+        </summary>
+        <form onSubmit={handleAdd}>
+          <div className="card-body grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="opp-title" className="field-label">Opportunity title *</label>
+              <input id="opp-title" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. One-click invoice reminders for freelancers" className="input" />
+            </div>
+            <div>
+              <label htmlFor="opp-why" className="field-label">Why now / why this gap</label>
+              <input id="opp-why" value={form.why} onChange={(e) => setForm({ ...form, why: e.target.value })} placeholder="The underserved group and the gap…" className="input" />
+            </div>
+            <div>
+              <label htmlFor="opp-evidence" className="field-label">Supporting evidence</label>
+              <input id="opp-evidence" value={form.evidence} onChange={(e) => setForm({ ...form, evidence: e.target.value })} placeholder="Quote, source URL, or finding this builds on" className="input" />
+            </div>
+            <div>
+              <label htmlFor="opp-uncertainty" className="field-label">Uncertainty / missing info</label>
+              <input id="opp-uncertainty" value={form.uncertainty} onChange={(e) => setForm({ ...form, uncertainty: e.target.value })} placeholder="What you still don't know…" className="input" />
+            </div>
           </div>
-          <div>
-            <label htmlFor="opp-why" className={LABEL}>Why now / why this gap *</label>
-            <input id="opp-why" required value={form.why} onChange={(e) => setForm({ ...form, why: e.target.value })} placeholder="The underserved group and the gap…" className={FIELD} />
+          <div className="card-footer">
+            <button type="submit" className="btn btn-secondary">
+              <Plus aria-hidden="true" /> Save opportunity
+            </button>
           </div>
-          <div>
-            <label htmlFor="opp-evidence" className={LABEL}>Supporting evidence</label>
-            <input id="opp-evidence" value={form.evidence} onChange={(e) => setForm({ ...form, evidence: e.target.value })} placeholder="Quote, source URL, or finding this builds on" className={FIELD} />
-          </div>
-          <div>
-            <label htmlFor="opp-uncertainty" className={LABEL}>Uncertainty / missing info</label>
-            <input id="opp-uncertainty" value={form.uncertainty} onChange={(e) => setForm({ ...form, uncertainty: e.target.value })} placeholder="What you still don't know…" className={FIELD} />
-          </div>
-          <button type="submit" className="inline-flex w-fit items-center gap-1.5 rounded-full bg-[#67132b] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#7d1a36]">
-            <Plus className="h-4 w-4" /> Save opportunity
-          </button>
         </form>
-      </section>
+      </details>
 
-      <section className={card}>
-        <h2 className="font-display-serif text-xl font-bold text-[#5c1126]">Opportunities</h2>
+      <section className="card overflow-hidden">
+        <CardHeader title="Opportunities" />
         {rows.length === 0 ? (
-          <p className="mt-3 text-sm text-[#6b5844]">
-            No opportunities yet. Use “Suggest from my data” or add one manually above.
-          </p>
+          <div className="card-body">
+            <EmptyState
+              icon={Lightbulb}
+              title="No opportunities yet"
+              description="Use “Suggest opportunities” or add one manually above."
+            />
+          </div>
         ) : (
-          <ul className="mt-4 space-y-4">
+          <ul className="list">
             {rows.map((opp) => (
-              <li key={opp.id} className="rounded-2xl border border-[#ecdcc8] bg-[#fdfaf3] p-4">
+              <li key={opp.id} className="list-row space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-[#241a12]">{opp.title}</span>
-                  <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold capitalize ${STATUS_STYLES[opp.status] || STATUS_STYLES.saved}`}>
-                    {opp.status}
-                  </span>
-                  <span className="rounded-full bg-[#f3e2d3] px-2.5 py-0.5 text-[11px] font-semibold text-[#6b5844]">
-                    {opp.source || "Manual"}
-                  </span>
+                  <span className="font-medium text-fg">{opp.title}</span>
+                  <StatusBadge status={opp.status || "saved"} label={opp.status || "saved"} />
+                  <span className="badge badge-outline">{opp.source || "Manual"}</span>
                   <button
                     type="button"
                     aria-label="Remove opportunity"
+                    title="Remove"
                     onClick={() => persist(rows.filter((r) => r.id !== opp.id))}
-                    className="ml-auto rounded-full border border-rose-200 bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100"
+                    className="btn btn-ghost btn-sm btn-icon ml-auto hover:text-danger"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 />
                   </button>
                 </div>
-                <p className="mt-2 text-sm text-[#4a3b2c]">{opp.why}</p>
-                {opp.evidence && <p className="mt-1.5 text-xs text-[#6b5844]"><span className="font-bold">Evidence:</span> {opp.evidence}</p>}
-                {opp.uncertainty && <p className="mt-1 text-xs text-amber-700"><span className="font-bold">Uncertainty:</span> {opp.uncertainty}</p>}
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <button type="button" onClick={() => setStatus(opp.id, "saved")} className="rounded-full border border-[#ddc9ae] bg-white px-3 py-1.5 text-xs font-bold text-[#3d2c1c] hover:border-[#67132b]">Save</button>
-                  <button type="button" onClick={() => setStatus(opp.id, "investigating")} className="rounded-full bg-[#67132b] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#7d1a36]">Investigate</button>
-                  <button type="button" onClick={() => setStatus(opp.id, "rejected")} className="rounded-full border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100">Reject</button>
+                <p className="text-sm text-fg-muted">{opp.why}</p>
+                {opp.evidence && (
+                  <p className="text-xs text-fg-muted">
+                    <span className="font-medium text-fg">Evidence:</span> {opp.evidence}
+                  </p>
+                )}
+                {opp.uncertainty && (
+                  <p className="flex items-start gap-1.5 text-xs text-warning">
+                    <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      <span className="font-medium">Uncertainty:</span> {opp.uncertainty}
+                    </span>
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button type="button" onClick={() => setStatus(opp.id, "saved")} className="btn btn-secondary btn-sm">Save</button>
+                  <button type="button" onClick={() => setStatus(opp.id, "investigating")} className="btn btn-secondary btn-sm">Investigate</button>
+                  <button type="button" onClick={() => setStatus(opp.id, "rejected")} className="btn btn-danger btn-sm">Reject</button>
                   <input
                     aria-label="Opportunity notes"
                     placeholder="Your notes…"
                     value={opp.notes || ""}
                     onChange={(e) => setNotes(opp.id, e.target.value)}
-                    className="min-w-48 flex-1 rounded-full border border-[#ddc9ae] bg-white px-3.5 py-1.5 text-xs text-[#241a12] placeholder-[#9b8a76] focus:border-[#67132b] focus:outline-none"
+                    className="input input-sm min-w-48 flex-1"
                   />
                 </div>
               </li>

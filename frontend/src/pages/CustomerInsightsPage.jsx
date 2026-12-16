@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from "react";
-import { FileUp, MessageSquareQuote, Sparkles, Trash2, Users } from "lucide-react";
+import { FileUp, MessageSquareQuote, Trash2 } from "lucide-react";
+import { EmptyState } from "../components/StateViews";
+import { CardHeader, PageHeader } from "../components/ui";
 import { loadCustomerInsights, saveCustomerInsights } from "../lib/researchStore";
 
 const POSITIVE = ["love", "great", "easy", "fast", "helpful", "excellent", "amazing", "recommend", "perfect", "smooth", "best", "good"];
@@ -51,7 +53,6 @@ function analyzeFeedback(text) {
   };
 }
 
-const card = "rounded-2xl border border-[#ecdcc8] bg-white/85 p-5 shadow-sm backdrop-blur-sm sm:p-6";
 
 export function CustomerInsightsPage() {
   const [text, setText] = useState("");
@@ -91,135 +92,157 @@ export function CustomerInsightsPage() {
   }, [shown]);
 
   return (
-    <div className="space-y-6 text-[#241a12]">
-      <div>
-        <h1 className="font-display-serif flex items-center gap-3 text-3xl font-bold tracking-tight text-[#5c1126] sm:text-4xl">
-          <MessageSquareQuote className="h-8 w-8" />
-          Customer Insights
-        </h1>
-        <p className="mt-2 max-w-2xl text-[15px] text-[#6b5844]">
-          Paste customer reviews or upload a feedback CSV — themes, sentiment,
-          feature requests and personas are grouped automatically, with the
-          exact feedback lines as evidence.
-        </p>
-      </div>
+    <div className="page">
+      <PageHeader
+        title="Customer Insights"
+        description="Paste customer reviews or upload a feedback CSV. Themes, sentiment, feature requests and personas are grouped automatically, with the exact feedback lines as evidence."
+      />
 
-      <section className={card}>
-        <label htmlFor="customer-feedback" className="block text-sm font-bold">
-          Customer feedback *
-        </label>
-        <textarea
-          id="customer-feedback"
-          rows={7}
-          placeholder={"Paste one review per line, e.g.\n\"Love the reports but exports are slow and confusing…\""}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          className="mt-2 w-full rounded-xl border border-[#ddc9ae] bg-[#fdfaf3] px-3.5 py-2.5 text-sm text-[#241a12] placeholder-[#9b8a76] focus:border-[#67132b] focus:outline-none"
-        />
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#ddc9ae] bg-white px-4 py-2 text-sm font-semibold text-[#3d2c1c] transition hover:border-[#67132b]">
-            <FileUp className="h-4 w-4 text-[#67132b]" />
-            Upload CSV
-            <input type="file" accept=".csv,.txt" className="hidden" onChange={(e) => handleFile(e.target.files?.[0])} />
+      <section className="card">
+        <div className="card-body">
+          <label htmlFor="customer-feedback" className="field-label">
+            Customer feedback *
           </label>
-          <button
-            type="button"
-            disabled={!text.trim()}
-            onClick={handleAnalyze}
-            className="inline-flex items-center gap-2 rounded-full bg-[#67132b] px-6 py-2.5 text-sm font-bold text-white shadow-lg shadow-[#67132b]/25 transition hover:bg-[#7d1a36] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Sparkles className="h-4 w-4" /> Analyze feedback
+          <textarea
+            id="customer-feedback"
+            rows={7}
+            placeholder={"Paste one review per line, e.g.\n\"Love the reports but exports are slow and confusing…\""}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            className="textarea"
+          />
+          <p className="field-hint">{text.split("\n").filter(Boolean).length} line(s) ready</p>
+        </div>
+        <div className="card-footer">
+          <button type="button" disabled={!text.trim()} onClick={handleAnalyze} className="btn btn-primary">
+            Analyze feedback
           </button>
-          <span className="text-xs text-[#9b8a76]">{text.split("\n").filter(Boolean).length} line(s) ready</span>
+          <label className="btn btn-secondary focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-fg">
+            <FileUp aria-hidden="true" />
+            Upload CSV
+            <input
+              type="file"
+              accept=".csv,.txt"
+              className="sr-only"
+              onChange={(e) => handleFile(e.target.files?.[0])}
+            />
+          </label>
         </div>
       </section>
 
       {shown ? (
         <div className="grid gap-6 lg:grid-cols-2">
-          <section className={card}>
-            <h2 className="font-display-serif text-xl font-bold text-[#5c1126]">Common problems & themes</h2>
-            {shown.themes.length === 0 ? (
-              <p className="mt-3 text-sm text-[#6b5844]">No recurring themes in this feedback yet.</p>
-            ) : (
-              <ul className="mt-4 space-y-2.5">
-                {shown.themes.map((t) => (
-                  <li key={t.word} className="flex items-center justify-between gap-3 text-sm">
-                    <span className="font-semibold capitalize">“{t.word}”</span>
-                    <span className="rounded-full bg-[#f9e8e4] px-2.5 py-0.5 text-xs font-bold text-[#67132b]">
-                      {t.mentions} mention{t.mentions === 1 ? "" : "s"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <h3 className="mt-6 text-sm font-bold">Sentiment</h3>
-            <p className="mt-1 text-sm text-[#6b5844]">
-              {sentimentLabel}
-              {shown.sentiment !== null && ` — ${shown.positive} positive vs ${shown.negative} negative signal word(s) across ${shown.lines} line(s).`}
-            </p>
-            <h3 className="mt-6 text-sm font-bold">Supporting feedback examples</h3>
-            {shown.examples.length ? (
-              <ul className="mt-2 space-y-2">
-                {shown.examples.map((ex, i) => (
-                  <li key={i} className="rounded-lg border-l-4 border-[#67132b] bg-[#fdfaf3] px-3 py-2 text-xs text-[#3d2c1c]">“{ex}”</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-1 text-sm text-[#6b5844]">No example lines matched the top themes.</p>
-            )}
+          <section className="card">
+            <CardHeader title="Common problems & themes" />
+            <div className="card-body space-y-6">
+              {shown.themes.length === 0 ? (
+                <p className="text-sm text-fg-muted">No recurring themes in this feedback yet.</p>
+              ) : (
+                <ul className="divide-y divide-line rounded-md border border-line">
+                  {shown.themes.map((t) => (
+                    <li key={t.word} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                      <span className="font-medium capitalize text-fg">“{t.word}”</span>
+                      <span className="text-xs tabular-nums text-fg-muted">
+                        {t.mentions} mention{t.mentions === 1 ? "" : "s"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div>
+                <h3 className="text-sm font-medium text-fg">Sentiment</h3>
+                <p className="mt-1 text-sm text-fg-muted">
+                  {sentimentLabel}
+                  {shown.sentiment !== null &&
+                    ` — ${shown.positive} positive vs ${shown.negative} negative signal word(s) across ${shown.lines} line(s).`}
+                </p>
+              </div>
+
+              <div>
+                <h3 className="text-sm font-medium text-fg">Supporting feedback examples</h3>
+                {shown.examples.length ? (
+                  <ul className="mt-2 space-y-2">
+                    {shown.examples.map((ex, i) => (
+                      <li key={i} className="quote">
+                        “{ex}”
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-sm text-fg-muted">No example lines matched the top themes.</p>
+                )}
+              </div>
+            </div>
           </section>
 
-          <section className={card}>
-            <h2 className="font-display-serif text-xl font-bold text-[#5c1126]">Feature requests & personas</h2>
-            <h3 className="mt-4 text-sm font-bold">Frequently requested</h3>
-            {shown.featureRequests.length ? (
-              <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-[#4a3b2c]">
-                {shown.featureRequests.map((f, i) => <li key={i}>{f}</li>)}
-              </ul>
-            ) : (
-              <p className="mt-1 text-sm text-[#6b5844]">No explicit feature requests (“wish / need / please add”) detected in this text.</p>
-            )}
-            <h3 className="mt-6 flex items-center gap-2 text-sm font-bold">
-              <Users className="h-4 w-4 text-[#67132b]" /> Generated personas
-            </h3>
-            <div className="mt-3 space-y-3">
-              {shown.personas.map((p) => (
-                <div key={p.name} className="rounded-xl border border-[#ecdcc8] bg-[#fdfaf3] p-3.5">
-                  <p className="text-sm font-bold text-[#241a12]">{p.name}</p>
-                  <p className="mt-1 text-sm text-[#6b5844]">{p.need}</p>
-                  {p.quote !== "—" && <p className="mt-1.5 text-xs italic text-[#8a6f52]">“{p.quote}”</p>}
-                </div>
-              ))}
+          <section className="card">
+            <CardHeader title="Feature requests & personas" />
+            <div className="card-body space-y-6">
+              <div>
+                <h3 className="text-sm font-medium text-fg">Frequently requested</h3>
+                {shown.featureRequests.length ? (
+                  <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-fg-muted">
+                    {shown.featureRequests.map((f, i) => (
+                      <li key={i}>{f}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-sm text-fg-muted">
+                    No explicit feature requests (“wish / need / please add”) detected in this text.
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <h3 className="text-sm font-medium text-fg">Generated personas</h3>
+                {shown.personas.length ? (
+                  <ul className="mt-2 divide-y divide-line border-y border-line">
+                    {shown.personas.map((p) => (
+                      <li key={p.name} className="py-3">
+                        <p className="text-sm font-medium text-fg">{p.name}</p>
+                        <p className="mt-0.5 text-sm text-fg-muted">{p.need}</p>
+                        {p.quote !== "—" && <p className="mt-1 text-xs text-fg-subtle">“{p.quote}”</p>}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-sm text-fg-muted">Not enough themes to suggest personas.</p>
+                )}
+              </div>
+
+              <p className="text-xs text-fg-subtle">
+                Confidence: theme counts are exact word frequencies in your text; personas are interpretations —
+                validate them in interviews.
+              </p>
             </div>
-            <p className="mt-4 text-xs text-[#9b8a76]">
-              Confidence: theme counts are exact word frequencies in your text; personas are interpretations — validate them in interviews.
-            </p>
           </section>
         </div>
       ) : (
-        <section className={card}>
-          <p className="text-center text-sm text-[#6b5844]">
-            No analyses yet. Paste feedback above — themes, sentiment and personas will appear here.
-          </p>
-        </section>
+        <EmptyState
+          icon={MessageSquareQuote}
+          title="No analyses yet"
+          description="Paste feedback above. Themes, sentiment and personas will appear here."
+        />
       )}
 
       {saved.length > 0 && (
-        <section className={card}>
-          <h2 className="font-display-serif text-xl font-bold text-[#5c1126]">Saved analyses</h2>
-          <ul className="mt-3 divide-y divide-[#f3e8d8]">
+        <section className="card overflow-hidden">
+          <CardHeader title="Saved analyses" />
+          <ul className="list">
             {saved.map((s) => (
-              <li key={s.id} className="flex items-center gap-3 py-2.5 text-sm">
-                <span className="font-semibold">{s.problemsCount} problem theme(s)</span>
-                <span className="text-[#6b5844]">{s.lines} feedback line(s)</span>
-                <span className="ml-auto text-xs text-[#9b8a76]">{new Date(s.createdAt).toLocaleString()}</span>
+              <li key={s.id} className="list-row flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                <span className="font-medium text-fg">{s.problemsCount} problem theme(s)</span>
+                <span className="text-fg-muted">{s.lines} feedback line(s)</span>
+                <span className="ml-auto text-xs text-fg-subtle">{new Date(s.createdAt).toLocaleString()}</span>
                 <button
                   type="button"
                   aria-label="Delete saved analysis"
+                  title="Delete"
                   onClick={() => persist(saved.filter((x) => x.id !== s.id))}
-                  className="rounded-full border border-rose-200 bg-rose-50 p-1.5 text-rose-600 transition hover:bg-rose-100"
+                  className="btn btn-ghost btn-sm btn-icon hover:text-danger"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 />
                 </button>
               </li>
             ))}

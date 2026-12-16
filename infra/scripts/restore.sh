@@ -22,21 +22,22 @@ if [ -z "$DB_URL" ]; then
   exit 1
 fi
 
-if [[ "$BACKUP_FILE" == *.sqlite.gz ]] || [[ "$DB_URL" == sqlite:///* ]]; then
-  TARGET_PATH="${DB_URL#sqlite:///}"
-  mkdir -p "$(dirname "$TARGET_PATH")"
-  TMP_RESTORE="${TARGET_PATH}.restoring.$$"
-  gzip -dc "$BACKUP_FILE" > "$TMP_RESTORE"
-  python3 - "$TMP_RESTORE" "$TARGET_PATH" <<'PY'
-import sqlite3, sys
-check = sqlite3.connect(sys.argv[1])
-res = check.execute("PRAGMA integrity_check;").fetchone()
-check.close()
-if not res or res[0] != "ok":
-    raise SystemExit(f"SQLite integrity_check failed: {res}")
+if [[ "$BACKUP_FILE" == *.sqlite.gz ]] || [[ "$DB_URL" == sqlite:* ]]; then
+  echo "ERROR: SQLite is strictly disabled." >&2
+  exit 1
+elif [[ "$DB_URL" == mysql* ]]; then
+  python3 - "$DB_URL" "$BACKUP_FILE" <<'PY'
+import gzip, subprocess, sys
+from urllib.parse import urlparse
+p = urlparse(sys.argv[1].replace("mysql+pymysql://", "mysql://"))
+with gzip.open(sys.argv[2], "rb") as fh:
+    subprocess.run(
+        ["mysql", f"-h{p.hostname}", f"-P{p.port or 4000}", f"-u{p.username}", f"-p{p.password or ''}", p.path.lstrip("/")],
+        input=fh.read(),
+        check=True,
+    )
 PY
-  mv "$TMP_RESTORE" "$TARGET_PATH"
-  echo "RESTORE_OK=$TARGET_PATH"
+  echo "RESTORE_OK=$DB_URL"
 else
   PG_URL="${DB_URL/postgresql+psycopg:\/\//postgresql://}"
   PG_URL="${PG_URL/postgresql+psycopg2:\/\//postgresql://}"

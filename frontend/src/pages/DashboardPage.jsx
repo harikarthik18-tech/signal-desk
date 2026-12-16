@@ -1,27 +1,20 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
   ArrowRight,
-  Bot,
-  CalendarDays,
-  Clock,
-  Lightbulb,
+  ArrowUpRight,
+  CheckCircle2,
   ExternalLink,
-  Link2,
+  Loader2,
   Play,
   RefreshCw,
   RotateCcw,
   Send,
   Tag,
-  Search,
-  Star,
-  TrendingUp,
-  Trophy,
+  XCircle,
 } from "lucide-react";
 import {
-  Area,
-  AreaChart,
   CartesianGrid,
   Line,
   LineChart,
@@ -42,16 +35,31 @@ import {
   sendDigestNow,
   updateAlertPreferences,
 } from "../api/client";
-import { ErrorBanner, LoadingState } from "../components/StateViews";
+import { EmptyState, ErrorBanner, LoadingState } from "../components/StateViews";
+import { CardHeader, Notice, PageHeader, StatusBadge } from "../components/ui";
 import {
   computeTimeSaved,
   loadCustomerInsights,
   loadOpportunities,
   loadRuns,
+  hasProfile,
 } from "../lib/researchStore";
 
-const cardClass =
-  "rounded-2xl border border-[#ecdcc8] bg-white/85 shadow-sm backdrop-blur-sm";
+// Chart styling mirrors the design tokens in index.css (SVG needs raw values).
+const CHART = {
+  series1: "#18181b",
+  series2: "#a1a1aa",
+  grid: "#e4e4e7",
+  tick: { fill: "#71717a", fontSize: 11 },
+  tooltip: {
+    backgroundColor: "#ffffff",
+    border: "1px solid #e4e4e7",
+    borderRadius: "6px",
+    boxShadow: "none",
+    color: "#18181b",
+    fontSize: "12px",
+  },
+};
 
 const CATEGORY_LABELS = {
   pricing: "Price Change",
@@ -61,13 +69,6 @@ const CATEGORY_LABELS = {
   product: "Product Update",
   docs: "Docs Update",
   blog: "Content Update",
-};
-
-const DECISION_STYLES = {
-  pending: "bg-amber-100 text-amber-800",
-  approved: "bg-emerald-100 text-emerald-800",
-  edited: "bg-sky-100 text-sky-800",
-  rejected: "bg-rose-100 text-rose-800",
 };
 
 function formatWhen(iso) {
@@ -89,6 +90,8 @@ function shortUrl(url) {
 export function DashboardPage({ onNavigate }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
   const [error, setError] = useState("");
   const [scanning, setScanning] = useState(false);
   const [scanNotice, setScanNotice] = useState("");
@@ -97,6 +100,8 @@ export function DashboardPage({ onNavigate }) {
   const [requeueingId, setRequeueingId] = useState(null);
   const [competitors, setCompetitors] = useState([]);
   const [priceCompetitorId, setPriceCompetitorId] = useState("");
+  const priceCompetitorIdRef = useRef("");
+  priceCompetitorIdRef.current = priceCompetitorId;
   const [priceSeries, setPriceSeries] = useState([]);
   const [priceSeriesIdx, setPriceSeriesIdx] = useState(0);
   const [digestWebhook, setDigestWebhook] = useState("");
@@ -104,47 +109,54 @@ export function DashboardPage({ onNavigate }) {
   const [digestBusy, setDigestBusy] = useState(false);
   const [digestNotice, setDigestNotice] = useState("");
   const [digestPreviewCount, setDigestPreviewCount] = useState(null);
+  const [, setLocalTick] = useState(0);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        if (typeof listCompetitors !== "function") return;
-        const res = await listCompetitors();
-        const list = Array.isArray(res) ? res : [];
-        setCompetitors(list);
-        if (list.length > 0) setPriceCompetitorId(String(list[0].id));
-      } catch {
-        setCompetitors([]);
-      }
-    })();
+  const loadCompetitorsList = useCallback(async () => {
+    try {
+      if (typeof listCompetitors !== "function") return [];
+      const res = await listCompetitors();
+      const list = Array.isArray(res) ? res : [];
+      setCompetitors(list);
+      setPriceCompetitorId((prev) => {
+        if (prev && list.some((c) => String(c.id) === String(prev))) return prev;
+        return list.length > 0 ? String(list[0].id) : "";
+      });
+      return list;
+    } catch {
+      setCompetitors([]);
+      return [];
+    }
+  }, []);
+
+  const loadPriceHistoryFor = useCallback(async (competitorId) => {
+    if (!competitorId) {
+      setPriceSeries([]);
+      return;
+    }
+    try {
+      if (typeof fetchPriceHistory !== "function") return;
+      const res = await fetchPriceHistory(competitorId);
+      setPriceSeries(res?.series || []);
+      setPriceSeriesIdx(0);
+    } catch {
+      setPriceSeries([]);
+    }
+  }, []);
+
+  const loadDigestPreviewCount = useCallback(async () => {
+    try {
+      if (typeof fetchDigestPreview !== "function") return;
+      const res = await fetchDigestPreview();
+      const arr = res?.high_importance || res?.items || [];
+      setDigestPreviewCount(Array.isArray(arr) ? arr.length : res?.count ?? 0);
+    } catch {
+      setDigestPreviewCount(null);
+    }
   }, []);
 
   useEffect(() => {
-    if (!priceCompetitorId) return;
-    (async () => {
-      try {
-        if (typeof fetchPriceHistory !== "function") return;
-        const res = await fetchPriceHistory(priceCompetitorId);
-        setPriceSeries(res?.series || []);
-        setPriceSeriesIdx(0);
-      } catch {
-        setPriceSeries([]);
-      }
-    })();
-  }, [priceCompetitorId]);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        if (typeof fetchDigestPreview !== "function") return;
-        const res = await fetchDigestPreview();
-        const arr = res?.high_importance || res?.items || [];
-        setDigestPreviewCount(Array.isArray(arr) ? arr.length : res?.count ?? 0);
-      } catch {
-        setDigestPreviewCount(null);
-      }
-    })();
-  }, []);
+    loadPriceHistoryFor(priceCompetitorId);
+  }, [priceCompetitorId, loadPriceHistoryFor]);
 
   const handleSaveDigestPrefs = async () => {
     setDigestBusy(true);
@@ -192,39 +204,65 @@ export function DashboardPage({ onNavigate }) {
     }
   }, []);
 
-  useEffect(() => {
-    loadDlq();
-  }, [loadDlq]);
-
-  const handleRequeue = async (job) => {
-    setRequeueingId(job.id);
-    setError("");
-    try {
-      await requeueDeadLetterJob(job.id);
-      setScanNotice("Dead-lettered job requeued for another scan attempt.");
-      await Promise.all([loadDlq(), loadDashboard()]);
-    } catch (err) {
-      setError(extractErrorMessage(err, "Unable to requeue dead-lettered job."));
-    } finally {
-      setRequeueingId(null);
-    }
-  };
-
-  const loadDashboard = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const res = await fetchDashboard();
-      setData(res);
-    } catch (err) {
-      setError(extractErrorMessage(err, "Failed to load dashboard."));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const loadDashboard = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!silent) setRefreshing(true);
+      setError("");
+      try {
+        const [dashRes, comps] = await Promise.all([
+          fetchDashboard(),
+          loadCompetitorsList(),
+          loadDlq(),
+          loadDigestPreviewCount(),
+        ]);
+        setData(dashRes);
+        setLastUpdatedAt(new Date());
+        const currentId = priceCompetitorIdRef.current;
+        const activeCompId =
+          currentId && comps.some((c) => String(c.id) === String(currentId))
+            ? currentId
+            : comps[0]?.id
+            ? String(comps[0].id)
+            : "";
+        if (activeCompId) {
+          await loadPriceHistoryFor(activeCompId);
+        }
+      } catch (err) {
+        setError(extractErrorMessage(err, "Failed to load dashboard."));
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [loadCompetitorsList, loadDlq, loadDigestPreviewCount, loadPriceHistoryFor]
+  );
 
   useEffect(() => {
     loadDashboard();
+  }, [loadDashboard]);
+
+  // Real-time background sync: poll every 10s while visible + refresh on tab focus/storage updates.
+  useEffect(() => {
+    const poll = () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      loadDashboard({ silent: true });
+    };
+    const intervalId = setInterval(poll, 10000);
+    const onFocus = () => poll();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") poll();
+    };
+    const onStorage = () => setLocalTick((t) => t + 1);
+
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("storage", onStorage);
+    };
   }, [loadDashboard]);
 
   const handleScanNow = async () => {
@@ -241,6 +279,20 @@ export function DashboardPage({ onNavigate }) {
       setError(extractErrorMessage(err, "Unable to trigger scan."));
     } finally {
       setScanning(false);
+    }
+  };
+
+  const handleRequeue = async (job) => {
+    setRequeueingId(job.id);
+    setError("");
+    try {
+      await requeueDeadLetterJob(job.id);
+      setScanNotice("Dead-lettered job requeued for another scan attempt.");
+      await loadDashboard();
+    } catch (err) {
+      setError(extractErrorMessage(err, "Unable to requeue dead-lettered job."));
+    } finally {
+      setRequeueingId(null);
     }
   };
 
@@ -276,28 +328,24 @@ export function DashboardPage({ onNavigate }) {
       label: "Research Projects",
       value: localRuns.length,
       sub: "agent runs on this device",
-      icon: Bot,
       tab: "agent",
     },
     {
       label: "Competitors Analyzed",
       value: counts.competitors_count,
       sub: `${counts.tracked_pages_count} tracked URLs monitored`,
-      icon: Trophy,
       tab: "competitors",
     },
     {
       label: "Customer Problems",
       value: customerProblems,
       sub: "themes from your feedback analyses",
-      icon: Link2,
       tab: "customers",
     },
     {
       label: "Opportunities Found",
       value: opportunitiesCount,
       sub: "saved, not rejected",
-      icon: Lightbulb,
       tab: "opportunities",
     },
     {
@@ -307,14 +355,12 @@ export function DashboardPage({ onNavigate }) {
         timeSaved.measuredRuns > 0
           ? `measured from ${timeSaved.measuredRuns} reviewed run(s) · est. ${timeSaved.estimatedMinutes} min manual`
           : "complete a reviewed agent run to measure",
-      icon: Clock,
       tab: "agent",
     },
     {
       label: "Pending Human Reviews",
       value: counts.pending_reviews_count,
       sub: "awaiting your review",
-      icon: Star,
       tab: "reviews",
     },
   ];
@@ -327,98 +373,97 @@ export function DashboardPage({ onNavigate }) {
   }));
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <h1 className="font-display-serif text-3xl font-bold tracking-tight text-[#5c1126] sm:text-4xl">
-            Dashboard
-          </h1>
-          <p className="mt-2 text-[15px] text-[#6b5844]">
-            Monitor tracked pages, detect changes, and collect insights.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="inline-flex items-center gap-2 rounded-full border border-[#ddc9ae] bg-white/85 px-4 py-2.5 text-sm font-semibold text-[#3d2c1c] shadow-sm">
-            <CalendarDays className="h-4 w-4 text-[#67132b]" />
-            <span className="sr-only">Activity range</span>
+    <div className="page">
+      <PageHeader
+        title="Dashboard"
+        description="Monitor tracked pages, detect changes, and collect insights."
+        actions={
+          <>
+            <label className="sr-only" htmlFor="dashboard-range">
+              Activity range
+            </label>
             <select
+              id="dashboard-range"
               aria-label="Activity range"
               value={rangeDays}
               onChange={(e) => setRangeDays(Number(e.target.value))}
-              className="bg-transparent font-semibold text-[#3d2c1c] focus:outline-none"
+              className="select w-auto"
             >
-              <option value={7}>Last 7 Days</option>
-              <option value={14}>Last 14 Days</option>
-              <option value={30}>Last 30 Days</option>
+              <option value={7}>Last 7 days</option>
+              <option value={14}>Last 14 days</option>
+              <option value={30}>Last 30 days</option>
             </select>
-          </label>
-          <button
-            type="button"
-            onClick={loadDashboard}
-            disabled={loading}
-            aria-label="Refresh dashboard"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#ddc9ae] bg-white/85 px-4 py-2.5 text-sm font-semibold text-[#3d2c1c] shadow-sm transition hover:border-[#67132b] disabled:opacity-50"
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-            Refresh
-          </button>
-          <button
-            type="button"
-            onClick={handleScanNow}
-            disabled={scanning || counts.tracked_pages_count === 0}
-            className="inline-flex items-center gap-2 rounded-full bg-[#67132b] px-6 py-2.5 text-sm font-bold text-white shadow-lg shadow-[#67132b]/25 transition hover:bg-[#7d1a36] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Play className="h-4 w-4" />
-            {scanning ? "Scanning..." : "Scan Now"}
-          </button>
-        </div>
-      </div>
+            {lastUpdatedAt && (
+              <span className="hidden items-center gap-1.5 text-xs text-fg-subtle sm:inline-flex">
+                <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true" />
+                Live · {lastUpdatedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => loadDashboard()}
+              disabled={refreshing}
+              aria-label="Refresh dashboard"
+              className="btn btn-secondary"
+            >
+              <RefreshCw className={refreshing ? "animate-spin" : ""} aria-hidden="true" />
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={handleScanNow}
+              disabled={scanning || counts.tracked_pages_count === 0}
+              className="btn btn-primary"
+            >
+              {scanning ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Play aria-hidden="true" />}
+              {scanning ? "Scanning..." : "Scan Now"}
+            </button>
+          </>
+        }
+      />
 
-      <ErrorBanner message={error} onRetry={loadDashboard} />
-
-      {scanNotice && (
-        <div className="rounded-2xl border border-[#67132b]/20 bg-[#67132b]/5 px-4 py-3 text-sm font-medium text-[#67132b]">
-          {scanNotice}
-        </div>
+      {!hasProfile() && (
+        <Notice>
+          New here? Answer three questions and the agent sets up your profile and competitors.{" "}
+          <button type="button" onClick={() => onNavigate?.("profile")} className="link">
+            Set up in about a minute
+          </button>
+        </Notice>
       )}
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">
-        {stats.map((stat) => {
-          const Icon = stat.icon;
-          return (
-            <div key={stat.label} className={`${cardClass} relative p-4`}>
-              <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f9e8e4] text-[#67132b]">
-                  <Icon className="h-5 w-5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="truncate text-[13px] font-medium text-[#3d2c1c]">{stat.label}</div>
-                  <div className="font-display-serif mt-1 text-3xl font-bold leading-none text-[#5c1126]">
-                    {stat.value}
-                  </div>
-                  <div className="mt-2 flex items-center gap-1 text-xs font-medium text-emerald-700">
-                    <TrendingUp className="h-3.5 w-3.5" />
-                    {stat.sub}
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                aria-label={`Open ${stat.label}`}
-                onClick={() => onNavigate(stat.tab)}
-                className="absolute bottom-4 right-4 flex h-7 w-7 items-center justify-center rounded-full bg-[#f9e8e4] text-[#67132b] transition hover:bg-[#67132b] hover:text-white"
-              >
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          );
-        })}
-      </div>
+      <ErrorBanner message={error} onRetry={() => loadDashboard()} />
+
+      {scanNotice && <Notice>{scanNotice}</Notice>}
+
+      {/* KPI strip */}
+      <section aria-label="Key metrics" className="card overflow-hidden">
+        <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3 xl:grid-cols-6">
+          {stats.map((stat) => (
+            <button
+              key={stat.label}
+              type="button"
+              aria-label={`Open ${stat.label}`}
+              onClick={() => onNavigate(stat.tab)}
+              className="group flex cursor-pointer flex-col items-start bg-surface p-4 text-left transition-colors hover:bg-canvas"
+            >
+              <span className="flex w-full items-center justify-between gap-2 text-sm text-fg-muted">
+                <span className="truncate">{stat.label}</span>
+                <ArrowUpRight
+                  className="h-3.5 w-3.5 shrink-0 text-fg-subtle opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                  aria-hidden="true"
+                />
+              </span>
+              <span className="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-fg">
+                {stat.value}
+              </span>
+              <span className="mt-1 line-clamp-2 text-xs text-fg-subtle">{stat.sub}</span>
+            </button>
+          ))}
+        </div>
+      </section>
 
       {/* Quick actions */}
-      <div className="flex flex-wrap gap-2.5">
+      <nav aria-label="Quick actions" className="flex flex-wrap gap-2">
         {[
           { label: "Start New Research", tab: "agent" },
           { label: "Analyze Competitors", tab: "competitors" },
@@ -429,332 +474,261 @@ export function DashboardPage({ onNavigate }) {
             key={action.label}
             type="button"
             onClick={() => onNavigate(action.tab)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#ddc9ae] bg-white/85 px-4 py-2 text-xs font-bold text-[#3d2c1c] shadow-sm transition hover:border-[#67132b] hover:text-[#67132b]"
+            className="btn btn-secondary btn-sm"
           >
             {action.label}
-            <ArrowRight className="h-3.5 w-3.5" />
+            <ArrowRight aria-hidden="true" />
           </button>
         ))}
-      </div>
+      </nav>
 
-      {/* Activity Chart & Warnings */}
+      {/* Activity chart & warnings */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <section className={`${cardClass} p-5 sm:p-6 lg:col-span-2`}>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-display-serif flex items-center gap-2.5 text-xl font-bold text-[#5c1126]">
-              <Activity className="h-5 w-5" />
-              {rangeDays}-Day Monitoring Activity
-            </h2>
-            <div className="flex items-center gap-5 text-xs font-medium text-[#6b5844]">
-              <span className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#67132b]" /> Snapshots
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#e8a0b4]" /> Changes Detected
-              </span>
-            </div>
+        <section className="card lg:col-span-2">
+          <CardHeader
+            title="Monitoring activity"
+            description={`Snapshots and detected changes, last ${rangeDays} days`}
+            actions={
+              hasActivity && (
+                <div className="flex items-center gap-4 text-xs text-fg-muted">
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-0.5 w-4 bg-chart-1" aria-hidden="true" /> Snapshots
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-4 border-t-2 border-dashed border-chart-2" aria-hidden="true" /> Changes
+                    detected
+                  </span>
+                </div>
+              )
+            }
+          />
+          <div className="card-body">
+            {!hasActivity ? (
+              <EmptyState
+                icon={Activity}
+                title="No monitoring activity yet"
+                description="Add a competitor URL and run a scan to populate your activity timeline."
+                action={
+                  <button type="button" onClick={() => onNavigate("competitors")} className="btn btn-secondary">
+                    Manage Competitors
+                  </button>
+                }
+              />
+            ) : (
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={activity} margin={{ top: 5, right: 8, left: -16, bottom: 0 }}>
+                    <CartesianGrid stroke={CHART.grid} vertical={false} />
+                    <XAxis
+                      dataKey="date"
+                      tick={CHART.tick}
+                      tickFormatter={(val) => val.slice(5)}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis allowDecimals={false} tick={CHART.tick} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={CHART.tooltip} cursor={{ stroke: CHART.grid }} />
+                    <Line
+                      type="monotone"
+                      dataKey="snapshots"
+                      name="Snapshots"
+                      stroke={CHART.series1}
+                      strokeWidth={1.5}
+                      dot={false}
+                      activeDot={{ r: 3 }}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="changes"
+                      name="Changes detected"
+                      stroke={CHART.series2}
+                      strokeWidth={1.5}
+                      strokeDasharray="4 3"
+                      dot={false}
+                      activeDot={{ r: 3 }}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            )}
           </div>
-
-          {!hasActivity ? (
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#ddc9ae] bg-[#fdf8f0] p-10 text-center">
-              <Activity className="h-8 w-8 text-[#c9a98c]" />
-              <h3 className="mt-3 text-base font-bold text-[#3d2c1c]">No monitoring activity yet</h3>
-              <p className="mt-1 max-w-md text-sm text-[#6b5844]">
-                Add a competitor URL and run a scan to populate your activity timeline.
-              </p>
-              <button
-                type="button"
-                onClick={() => onNavigate("competitors")}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#67132b] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#7d1a36]"
-              >
-                Manage Competitors
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ) : (
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={activity} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e8dcc8" vertical={false} />
-                  <XAxis
-                    dataKey="date"
-                    tick={{ fill: "#8a6f52", fontSize: 11 }}
-                    tickFormatter={(val) => val.slice(5)}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    tick={{ fill: "#8a6f52", fontSize: 11 }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#fffaf2",
-                      borderColor: "#ddc9ae",
-                      borderRadius: "0.75rem",
-                      color: "#241a12",
-                      fontSize: "12px",
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="snapshots"
-                    name="Snapshots"
-                    stroke="#67132b"
-                    strokeWidth={2.5}
-                    fill="#67132b"
-                    fillOpacity={0.10}
-                    dot={{ r: 3, fill: "#67132b" }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="changes"
-                    name="Changes Detected"
-                    stroke="#e8a0b4"
-                    strokeWidth={2.5}
-                    fill="#e8a0b4"
-                    fillOpacity={0.18}
-                    dot={{ r: 3, fill: "#e8a0b4" }}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          )}
         </section>
 
-        <div className="space-y-6">
-          <section className={`${cardClass} p-5 sm:p-6`}>
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-display-serif flex items-center gap-2 text-xl font-bold text-[#5c1126]">
-                <AlertTriangle className="h-5 w-5" />
-                Collection Warnings
-              </h2>
-              <button
-                type="button"
-                onClick={() => onNavigate("competitors")}
-                className="inline-flex items-center gap-1 text-xs font-bold text-[#67132b] hover:underline"
-              >
-                View All <ArrowRight className="h-3.5 w-3.5" />
+        <section className="card">
+          <CardHeader
+            title="Collection warnings"
+            actions={
+              <button type="button" onClick={() => onNavigate("competitors")} className="btn btn-ghost btn-sm">
+                View all
               </button>
-            </div>
-
-            <div className="flex items-center gap-4 rounded-2xl bg-[#f9e8e4] px-5 py-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#67132b] text-xl font-bold text-white">
-                !
-              </div>
-              <div>
-                <div className="font-display-serif text-3xl font-bold leading-none text-[#5c1126]">
-                  {counts.warnings_count}
-                </div>
-                <div className="mt-1 text-xs font-medium text-[#6b5844]">Active Warnings</div>
-              </div>
+            }
+          />
+          <div className="card-body">
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-semibold tabular-nums">{counts.warnings_count}</span>
+              <span className="text-sm text-fg-muted">active warnings</span>
             </div>
 
             {warnings.length === 0 ? (
-              <p className="mt-4 text-sm text-[#6b5844]">
+              <p className="mt-4 flex items-start gap-2 text-sm text-fg-muted">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
                 All monitored pages are healthy with no active fetch warnings.
               </p>
             ) : (
-              <ul className="mt-4 space-y-3">
+              <ul className="mt-4 space-y-4">
                 {warnings.map((w) => (
                   <li key={w.page_id} className="text-sm">
                     <div className="flex items-center gap-2">
-                      <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
-                      <span className="truncate font-semibold text-[#3d2c1c]">
-                        {w.competitor_name}
-                      </span>
-                      <span className="ml-auto shrink-0 text-xs text-[#9b8a76]">
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-label="Warning" />
+                      <span className="truncate font-medium text-fg">{w.competitor_name}</span>
+                      <span className="ml-auto shrink-0 text-xs text-fg-subtle">
                         {formatWhen(w.last_checked_at)}
                       </span>
                     </div>
-                    <p className="ml-6 mt-0.5 truncate text-xs text-[#6b5844]" title={w.url}>
+                    <p className="ml-6 mt-0.5 truncate font-mono text-xs text-fg-muted" title={w.url}>
                       {shortUrl(w.url)}
                     </p>
-                    {w.last_warning && (
-                      <p className="ml-6 mt-0.5 text-xs text-[#8a5a3c]">{w.last_warning}</p>
-                    )}
+                    {w.last_warning && <p className="ml-6 mt-0.5 text-xs text-warning">{w.last_warning}</p>}
                   </li>
                 ))}
               </ul>
             )}
-          </section>
-
-          {/* Promo card */}
-          <section className={`${cardClass} flex items-center gap-5 p-5 sm:p-6`}>
-            <div className="hidden h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-[#f9e8e4] text-[#67132b] sm:flex">
-              <Search className="h-9 w-9" />
-            </div>
-            <div>
-              <h3 className="font-display-serif text-lg font-bold leading-snug text-[#5c1126]">
-                Stay Ahead with Real-Time Insights
-              </h3>
-              <p className="mt-1 text-sm text-[#6b5844]">
-                Track changes, monitor competitors, and make data-driven decisions.
-              </p>
-              <button
-                type="button"
-                onClick={() => onNavigate("reports")}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#67132b] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#7d1a36]"
-              >
-                Explore Reports
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </section>
-        </div>
+          </div>
+        </section>
       </div>
 
-      {/* Price History */}
-      <section className={`${cardClass} p-5 sm:p-6`}>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-display-serif flex items-center gap-2.5 text-xl font-bold text-[#5c1126]">
-            <Tag className="h-5 w-5" />
-            Price History
-          </h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Price history competitor"
-              value={priceCompetitorId}
-              onChange={(e) => setPriceCompetitorId(e.target.value)}
-              className="rounded-full border border-[#ddc9ae] bg-white px-3 py-2 text-sm font-semibold text-[#3d2c1c] focus:border-[#67132b] focus:outline-none"
-            >
-              {competitors.length === 0 && <option value="">No competitors yet</option>}
-              {competitors.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            {priceSeries.length > 1 && (
+      {/* Price history */}
+      <section className="card">
+        <CardHeader
+          title="Price history"
+          actions={
+            <>
               <select
-                aria-label="Price series"
-                value={priceSeriesIdx}
-                onChange={(e) => setPriceSeriesIdx(Number(e.target.value))}
-                className="rounded-full border border-[#ddc9ae] bg-white px-3 py-2 text-sm font-semibold text-[#3d2c1c] focus:border-[#67132b] focus:outline-none"
+                aria-label="Price history competitor"
+                value={priceCompetitorId}
+                onChange={(e) => setPriceCompetitorId(e.target.value)}
+                className="select input-sm w-auto"
               >
-                {priceSeries.map((s, i) => (
-                  <option key={`${s.label}-${s.currency}-${i}`} value={i}>
-                    {s.label} ({s.currency})
+                {competitors.length === 0 && <option value="">No competitors yet</option>}
+                {competitors.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
                   </option>
                 ))}
               </select>
-            )}
-          </div>
-        </div>
-
-        {pricePoints.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-[#ddc9ae] bg-[#fdf8f0] p-6 text-center text-sm text-[#6b5844]">
-            No prices detected yet. Prices are extracted automatically from scanned
-            pricing-like pages — run a scan after adding a pricing URL.
-          </p>
-        ) : (
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={pricePoints} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e8dcc8" vertical={false} />
-                <XAxis dataKey="date" tick={{ fill: "#8a6f52", fontSize: 11 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: "#8a6f52", fontSize: 11 }} axisLine={false} tickLine={false} domain={["dataMin", "dataMax"]} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#fffaf2",
-                    borderColor: "#ddc9ae",
-                    borderRadius: "0.75rem",
-                    color: "#241a12",
-                    fontSize: "12px",
-                  }}
-                />
-                <Line type="monotone" dataKey="amount" name={`${activePriceSeries?.label || "Price"} (${activePriceSeries?.currency || ""})`} stroke="#67132b" strokeWidth={2.5} dot={{ r: 3, fill: "#67132b" }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-      </section>
-
-      {/* Recent Changes */}
-      <section className={`${cardClass} p-5 sm:p-6`}>
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h2 className="font-display-serif text-xl font-bold text-[#5c1126]">
-              Recent Changes
-            </h2>
-            <p className="mt-0.5 text-sm text-[#6b5844]">
-              Latest competitor page updates awaiting review
-            </p>
-          </div>
-          {recentChanges.length > 0 && (
-            <button
-              type="button"
-              onClick={() => onNavigate("reviews")}
-              className="inline-flex items-center gap-1 text-sm font-bold text-[#67132b] hover:underline"
-            >
-              View All <ArrowRight className="h-4 w-4" />
-            </button>
+              {priceSeries.length > 1 && (
+                <select
+                  aria-label="Price series"
+                  value={priceSeriesIdx}
+                  onChange={(e) => setPriceSeriesIdx(Number(e.target.value))}
+                  className="select input-sm w-auto"
+                >
+                  {priceSeries.map((s, i) => (
+                    <option key={`${s.label}-${s.currency}-${i}`} value={i}>
+                      {s.label} ({s.currency})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </>
+          }
+        />
+        <div className="card-body">
+          {pricePoints.length === 0 ? (
+            <EmptyState
+              icon={Tag}
+              title="No prices detected yet"
+              description="Prices are extracted automatically from scanned pricing pages. Run a scan after adding a pricing URL."
+            />
+          ) : (
+            <div className="h-56 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={pricePoints} margin={{ top: 5, right: 8, left: -16, bottom: 0 }}>
+                  <CartesianGrid stroke={CHART.grid} vertical={false} />
+                  <XAxis dataKey="date" tick={CHART.tick} axisLine={false} tickLine={false} />
+                  <YAxis tick={CHART.tick} axisLine={false} tickLine={false} domain={["dataMin", "dataMax"]} />
+                  <Tooltip contentStyle={CHART.tooltip} cursor={{ stroke: CHART.grid }} />
+                  <Line
+                    type="monotone"
+                    dataKey="amount"
+                    name={`${activePriceSeries?.label || "Price"} (${activePriceSeries?.currency || ""})`}
+                    stroke={CHART.series1}
+                    strokeWidth={1.5}
+                    dot={{ r: 2.5, fill: CHART.series1 }}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
           )}
         </div>
+      </section>
+
+      {/* Recent changes */}
+      <section className="card overflow-hidden">
+        <CardHeader
+          title="Recent changes"
+          description="Latest competitor page updates awaiting review"
+          actions={
+            recentChanges.length > 0 && (
+              <button type="button" onClick={() => onNavigate("reviews")} className="btn btn-ghost btn-sm">
+                View all
+              </button>
+            )
+          }
+        />
 
         {recentChanges.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#ddc9ae] bg-[#fdf8f0] p-10 text-center">
-            <Activity className="h-8 w-8 text-[#c9a98c]" />
-            <h3 className="mt-3 text-base font-bold text-[#3d2c1c]">No changes detected yet</h3>
-            <p className="mt-1 max-w-md text-sm text-[#6b5844]">
-              Once a tracked page changes between scans, findings will appear here and in the
-              Review Queue.
-            </p>
+          <div className="card-body">
+            <EmptyState
+              icon={Activity}
+              title="No changes detected yet"
+              description="Once a tracked page changes between scans, findings will appear here and in the Review Queue."
+            />
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-sm">
+            <table className="table min-w-[640px]">
               <thead>
-                <tr className="border-b border-[#ecdcc8] text-xs font-bold uppercase tracking-wide text-[#8a6f52]">
-                  <th className="pb-3 pr-4 font-bold">Page</th>
-                  <th className="pb-3 pr-4 font-bold">Change Type</th>
-                  <th className="pb-3 pr-4 font-bold">Detected At</th>
-                  <th className="pb-3 font-bold">Status</th>
+                <tr>
+                  <th scope="col">Page</th>
+                  <th scope="col">Change type</th>
+                  <th scope="col">Detected</th>
+                  <th scope="col">Status</th>
                 </tr>
               </thead>
               <tbody>
                 {recentChanges.map((item) => (
-                  <tr key={item.change_id} className="border-b border-[#f3e8d8] last:border-0">
-                    <td className="max-w-xs py-3.5 pr-4">
+                  <tr key={item.change_id}>
+                    <td className="max-w-sm">
                       <a
                         href={item.source_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 font-semibold text-[#3d2c1c] hover:text-[#67132b]"
+                        className="inline-flex max-w-full items-center gap-1.5 font-medium text-fg hover:underline"
                       >
-                        <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#67132b]" />
                         <span className="truncate">{shortUrl(item.source_url)}</span>
+                        <ExternalLink className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden="true" />
                       </a>
-                      <p className="mt-1 line-clamp-2 text-xs text-[#6b5844]">
+                      <p className="mt-1 line-clamp-2 text-xs text-fg-muted">
                         {item.summary || "AI summary unavailable"}
                       </p>
-                      <p className="mt-0.5 text-xs font-medium text-[#9b8a76]">
+                      <p className="mt-1 text-xs text-fg-subtle">
                         {item.competitor_name}
                         {item.importance ? ` · ${item.importance}` : ""}
                         {" · "}
                         {item.is_verified ? "Verified quote" : "Unverified"}
                       </p>
                     </td>
-                    <td className="py-3.5 pr-4">
-                      <span className="rounded-full bg-[#f9e8e4] px-3 py-1 text-xs font-bold text-[#67132b]">
+                    <td>
+                      <span className="badge">
                         {CATEGORY_LABELS[String(item.category || "").toLowerCase()] ||
                           item.category ||
                           "Content Update"}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap py-3.5 pr-4 text-[#6b5844]">
-                      {formatWhen(item.detected_at)}
-                    </td>
-                    <td className="py-3.5">
-                      <span
-                        className={`rounded-full px-3 py-1 text-xs font-bold capitalize ${
-                          DECISION_STYLES[item.decision] || "bg-stone-200 text-stone-700"
-                        }`}
-                      >
-                        {item.decision}
-                      </span>
+                    <td className="whitespace-nowrap text-fg-muted">{formatWhen(item.detected_at)}</td>
+                    <td>
+                      <StatusBadge status={item.decision} label={item.decision} />
                     </td>
                   </tr>
                 ))}
@@ -766,21 +740,20 @@ export function DashboardPage({ onNavigate }) {
 
       {/* Dead-letter queue (only shown when failures need attention) */}
       {dlqJobs.length > 0 && (
-        <section className={`${cardClass} p-5 sm:p-6`}>
-          <h2 className="font-display-serif text-xl font-bold text-[#5c1126]">
-            Failed Scans (Dead-Letter Queue)
-          </h2>
-          <p className="mt-1 text-sm text-[#6b5844]">
-            These scans failed after all retries. Requeue to try again.
-          </p>
-          <ul className="mt-4 divide-y divide-[#f3e8d8]">
+        <section className="card overflow-hidden">
+          <CardHeader
+            title="Failed scans"
+            description="These scans failed after all retries (dead-letter queue). Requeue to try again."
+          />
+          <ul className="list">
             {dlqJobs.map((job) => (
-              <li key={job.id} className="flex flex-wrap items-center gap-3 py-3">
+              <li key={job.id} className="list-row flex flex-wrap items-center gap-3">
+                <XCircle className="h-4 w-4 shrink-0 text-danger" aria-label="Failed" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-[#3d2c1c]">
-                    {job.task_name} · page #{job.tracked_page_id ?? "—"}
+                  <p className="truncate text-sm font-medium text-fg">
+                    <span className="font-mono">{job.task_name}</span> · page #{job.tracked_page_id ?? "—"}
                   </p>
-                  <p className="mt-0.5 line-clamp-2 text-xs text-[#6b5844]">
+                  <p className="mt-0.5 line-clamp-2 text-xs text-fg-muted">
                     {job.error_message} · failed {formatWhen(job.failed_at)}
                   </p>
                 </div>
@@ -788,9 +761,13 @@ export function DashboardPage({ onNavigate }) {
                   type="button"
                   disabled={requeueingId === job.id}
                   onClick={() => handleRequeue(job)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#67132b] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#7d1a36] disabled:opacity-50"
+                  className="btn btn-secondary btn-sm"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  {requeueingId === job.id ? (
+                    <Loader2 className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <RotateCcw aria-hidden="true" />
+                  )}
                   {requeueingId === job.id ? "Requeueing..." : "Requeue"}
                 </button>
               </li>
@@ -800,56 +777,57 @@ export function DashboardPage({ onNavigate }) {
       )}
 
       {/* Alert digest */}
-      <section className={`${cardClass} p-5 sm:p-6`}>
-        <h2 className="font-display-serif flex items-center gap-2.5 text-xl font-bold text-[#5c1126]">
-          <Send className="h-5 w-5" />
-          Weekly Alert Digest
-        </h2>
-        <p className="mt-1 text-sm text-[#6b5844]">
-          High-importance competitor changes, delivered weekly via webhook or email.
-          {digestPreviewCount !== null &&
-            ` Currently ${digestPreviewCount} high-importance change(s) in the last 7 days.`}
-        </p>
-        <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center">
-          <input
-            type="url"
-            aria-label="Alert webhook URL"
-            placeholder="Webhook URL — https://hooks.slack.com/services/..."
-            value={digestWebhook}
-            onChange={(e) => setDigestWebhook(e.target.value)}
-            className="min-w-0 flex-1 rounded-full border border-[#ddc9ae] bg-white px-4 py-2.5 text-sm text-[#241a12] placeholder-[#9b8a76] focus:border-[#67132b] focus:outline-none"
-          />
-          <label className="flex shrink-0 cursor-pointer items-center gap-2 text-sm font-semibold text-[#3d2c1c]">
+      <section className="card">
+        <CardHeader
+          title="Weekly alert digest"
+          description={`High-importance competitor changes, delivered weekly via webhook or email.${
+            digestPreviewCount !== null
+              ? ` Currently ${digestPreviewCount} high-importance change(s) in the last 7 days.`
+              : ""
+          }`}
+        />
+        <div className="card-body space-y-4">
+          <div>
+            <label htmlFor="digest-webhook" className="field-label">
+              Webhook URL
+            </label>
             <input
-              type="checkbox"
-              checked={digestEnabled}
-              onChange={(e) => setDigestEnabled(e.target.checked)}
-              className="h-4 w-4 accent-[#67132b]"
+              id="digest-webhook"
+              type="url"
+              aria-label="Alert webhook URL"
+              placeholder="https://hooks.slack.com/services/..."
+              value={digestWebhook}
+              onChange={(e) => setDigestWebhook(e.target.value)}
+              className="input font-mono text-sm"
             />
-            Weekly digest on
-          </label>
-          <button
-            type="button"
-            disabled={digestBusy}
-            onClick={handleSaveDigestPrefs}
-            className="shrink-0 rounded-full border border-[#67132b] px-5 py-2.5 text-sm font-bold text-[#67132b] transition hover:bg-[#67132b] hover:text-white disabled:opacity-50"
-          >
-            Save alerts
-          </button>
-          <button
-            type="button"
-            disabled={digestBusy}
-            onClick={handleSendDigest}
-            className="shrink-0 rounded-full bg-[#67132b] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#7d1a36] disabled:opacity-50"
-          >
-            Send digest now
-          </button>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-fg">
+              <input
+                type="checkbox"
+                checked={digestEnabled}
+                onChange={(e) => setDigestEnabled(e.target.checked)}
+                className="checkbox"
+              />
+              Weekly digest on
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={digestBusy}
+                onClick={handleSaveDigestPrefs}
+                className="btn btn-secondary"
+              >
+                Save alerts
+              </button>
+              <button type="button" disabled={digestBusy} onClick={handleSendDigest} className="btn btn-primary">
+                {digestBusy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />}
+                Send digest now
+              </button>
+            </div>
+          </div>
+          {digestNotice && <Notice>{digestNotice}</Notice>}
         </div>
-        {digestNotice && (
-          <p role="status" className="mt-3 text-sm font-medium text-[#67132b]">
-            {digestNotice}
-          </p>
-        )}
       </section>
     </div>
   );

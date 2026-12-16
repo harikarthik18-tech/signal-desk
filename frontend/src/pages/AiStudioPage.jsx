@@ -1,21 +1,22 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  ArrowRight,
   Check,
   Download,
+  FileText,
   Lightbulb,
+  Loader2,
   Megaphone,
   MessageSquareQuote,
   Pencil,
   Presentation,
   Radar,
-  Sparkles,
-  TrendingUp,
   UserSearch,
   X,
 } from "lucide-react";
-import { runAgentActivity } from "../api/client";
-import { estimatedMinutesFor } from "../lib/researchStore";
+import { listCompetitors, runAgentActivity } from "../api/client";
+import { estimatedMinutesFor, hasProfile, profileDefaults } from "../lib/researchStore";
+import { CardHeader, Notice, PageHeader, StatusBadge } from "../components/ui";
+import { Markdown } from "../components/Markdown";
 
 /**
  * AI Studio — all six business activities in one workspace.
@@ -37,8 +38,8 @@ export const ACTIVITIES = [
     tagline: "Generate and evaluate new business ideas from a problem.",
     fields: [
       { key: "problem", label: "Problem", type: "textarea", required: true, placeholder: "Describe the problem you want to solve…" },
-      { key: "audience", label: "Target customer", type: "text", required: true, placeholder: "e.g. Solo founders selling online" },
-      { key: "constraints", label: "Constraints (optional)", type: "text", placeholder: "e.g. Bootstrapped, no-code MVP in 30 days" },
+      { key: "audience", label: "Target customer", type: "text", required: true, profile: "targetAudience", placeholder: "e.g. Solo founders selling online" },
+      { key: "constraints", label: "Constraints (optional)", type: "text", advanced: true, placeholder: "e.g. Bootstrapped, no-code MVP in 30 days" },
     ],
   },
   {
@@ -48,7 +49,7 @@ export const ACTIVITIES = [
     tagline: "Turn customer feedback into the most common pain points.",
     fields: [
       { key: "feedback", label: "Customer feedback", type: "textarea", required: true, placeholder: "Paste reviews / comments / interview notes here…" },
-      { key: "focus", label: "Focus area (optional)", type: "text", placeholder: "e.g. pricing, onboarding, support" },
+      { key: "focus", label: "Focus area (optional)", type: "text", advanced: true, placeholder: "e.g. pricing, onboarding, support" },
     ],
   },
   {
@@ -57,9 +58,9 @@ export const ACTIVITIES = [
     icon: Radar,
     tagline: "Competitors, pricing, features and positioning — one brief.",
     fields: [
-      { key: "competitors", label: "Competitors", type: "text", required: true, placeholder: "Acme Cloud, RivalBase, …" },
-      { key: "market", label: "Market / niche", type: "text", required: true, placeholder: "e.g. invoicing tools for freelancers" },
-      { key: "focus", label: "Focus (optional)", type: "select", options: ["Pricing & packaging", "Features", "Positioning & messaging", "Full overview"] },
+      { key: "competitors", label: "Competitors", type: "text", required: true, profile: "competitors", placeholder: "Acme Cloud, RivalBase, …" },
+      { key: "market", label: "Market / niche", type: "text", required: true, profile: "market", placeholder: "e.g. invoicing tools for freelancers" },
+      { key: "focus", label: "Focus (optional)", type: "select", advanced: true, options: ["Full overview", "Pricing & packaging", "Features", "Positioning & messaging"] },
     ],
   },
   {
@@ -68,8 +69,8 @@ export const ACTIVITIES = [
     icon: UserSearch,
     tagline: "Organise target companies against your ICP and export a list.",
     fields: [
-      { key: "icp", label: "Ideal customer profile", type: "textarea", required: true, placeholder: "e.g. Shopify stores doing $10k–$100k/mo, US-based" },
-      { key: "companies", label: "Companies to qualify (one per line: Name, Website, Why they fit)", type: "textarea", required: true, placeholder: "Acme Store, https://acme.example, sells skincare online" },
+      { key: "icp", label: "Ideal customer profile", type: "textarea", required: true, profile: "icp", placeholder: "e.g. Shopify stores doing $10k–$100k/mo, US-based" },
+      { key: "companies", label: "Companies to qualify (optional, one per line: Name, Website, Why they fit)", type: "textarea", advanced: true, hint: "Leave blank and the agent finds companies on the web that match your customer profile.", placeholder: "Acme Store, https://acme.example, sells skincare online" },
     ],
   },
   {
@@ -78,9 +79,9 @@ export const ACTIVITIES = [
     icon: Megaphone,
     tagline: "Channels, audiences and a launch plan for your product.",
     fields: [
-      { key: "product", label: "Product", type: "text", required: true, placeholder: "What are you launching?" },
-      { key: "audience", label: "Target audience", type: "text", required: true, placeholder: "Who should hear about it first?" },
-      { key: "goal", label: "First goal", type: "select", options: ["Waitlist signups", "First 100 customers", "Demo bookings", "Community awareness"] },
+      { key: "product", label: "Product", type: "text", required: true, profile: "product", placeholder: "What are you launching?" },
+      { key: "audience", label: "Target audience", type: "text", required: true, profile: "targetAudience", placeholder: "Who should hear about it first?" },
+      { key: "goal", label: "First goal", type: "select", advanced: true, options: ["Waitlist signups", "First 100 customers", "Demo bookings", "Community awareness"] },
     ],
   },
   {
@@ -89,7 +90,7 @@ export const ACTIVITIES = [
     icon: Presentation,
     tagline: "Pitch summary, deck outline and likely investor questions.",
     fields: [
-      { key: "product", label: "Product", type: "text", required: true, placeholder: "One-line product description" },
+      { key: "product", label: "Product", type: "text", required: true, profile: "product", placeholder: "One-line product description" },
       { key: "traction", label: "Traction so far", type: "textarea", required: true, placeholder: "Users, revenue, growth — your real numbers" },
       { key: "ask", label: "The ask", type: "text", required: true, placeholder: "e.g. Raising $250k pre-seed for 12 months runway" },
     ],
@@ -202,7 +203,9 @@ function localGenerate(activity, inputs) {
           "LEAD GENERATION — QUALIFIED COMPANIES",
           `ICP: ${v("icp")}`,
           "",
-          `${leads.length} compan${leads.length === 1 ? "y" : "ies"} recorded. Review the table below, verify each website, then export the CSV for your outreach tool.`,
+          leads.length
+            ? `${leads.length} compan${leads.length === 1 ? "y" : "ies"} recorded. Review the table below, verify each website, then export the CSV for your outreach tool.`
+            : "Finding companies on the web needs the backend agent, which is not connected. Add companies under More options to qualify your own list.",
           "Suggested first touch: reference one specific, public detail about their business (a product, a page they publish) — never bulk-blast.",
         ].join("\n"),
         leads,
@@ -299,9 +302,21 @@ function downloadCsv(filename, rows) {
 }
 
 // ---------------------------------------------------------------------- page
-export function AiStudioPage({ initialActivity = "market" }) {
+function defaultsFor(activity, defaults) {
+  const out = {};
+  for (const f of activity.fields) {
+    if (f.profile && defaults[f.profile]) out[f.key] = defaults[f.profile];
+  }
+  return out;
+}
+
+export function AiStudioPage({ initialActivity = "market", onNavigate }) {
   const [activeId, setActiveId] = useState(initialActivity);
-  const [inputs, setInputs] = useState({});
+  const [defaults, setDefaults] = useState(() => profileDefaults());
+  const [profileReady] = useState(() => hasProfile());
+  const [inputs, setInputs] = useState(() =>
+    defaultsFor(ACTIVITIES.find((a) => a.id === initialActivity) || ACTIVITIES[0], profileDefaults())
+  );
   const [running, setRunning] = useState(false);
   const [runs, setRuns] = useState(() => loadRuns());
   const [editingId, setEditingId] = useState(null);
@@ -313,6 +328,39 @@ export function AiStudioPage({ initialActivity = "market" }) {
   useEffect(() => {
     saveRuns(runs);
   }, [runs]);
+
+  // Tracked competitors fill the "Competitors" field when the profile has none.
+  useEffect(() => {
+    if (defaults.competitors) return;
+    let cancelled = false;
+    Promise.resolve(typeof listCompetitors === "function" ? listCompetitors() : null)
+      .then((rows) => {
+        if (cancelled || !Array.isArray(rows) || !rows.length) return;
+        const names = rows.map((c) => c.name).filter(Boolean).join(", ");
+        setDefaults((d) => ({ ...d, competitors: names }));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [defaults.competitors]);
+
+  // Fill empty fields from the profile whenever the activity or defaults change.
+  useEffect(() => {
+    const fill = defaultsFor(active, defaults);
+    setInputs((prev) => {
+      const next = { ...prev };
+      for (const [k, v] of Object.entries(fill)) {
+        if (!String(next[k] || "").trim()) next[k] = v;
+      }
+      return next;
+    });
+  }, [active, defaults]);
+
+  const isPrefilled = (f) => !f.advanced && f.profile && Boolean(defaults[f.profile]);
+  const upfrontFields = active.fields.filter((f) => !f.advanced && !isPrefilled(f));
+  const hiddenFields = active.fields.filter((f) => f.advanced || isPrefilled(f));
+  const prefilledCount = active.fields.filter(isPrefilled).length;
 
   const setField = (key, value) =>
     setInputs((prev) => ({ ...prev, [key]: value }));
@@ -379,86 +427,13 @@ export function AiStudioPage({ initialActivity = "market" }) {
     ]);
   };
 
-  const latestRun = runs[0] || null;
-
-  const canRun = useMemo(
-    () =>
-      active.fields
-        .filter((f) => f.required)
-        .every((f) => String(inputs[f.key] || "").trim().length > 0),
-    [active, inputs]
-  );
-
-  return (
-    <div className="space-y-6 text-[#241a12]">
-      <div>
-        <h1 className="font-display-serif flex items-center gap-3 text-3xl font-bold tracking-tight text-[#5c1126] sm:text-4xl">
-          <Sparkles className="h-8 w-8" />
-          AI Studio
-        </h1>
-        <p className="mt-2 max-w-2xl text-[15px] text-[#6b5844]">
-          Six business activities in one workspace — powered by your SignalDesk
-          competitor data. Every draft goes through your review before it can
-          reach a report.
-        </p>
-      </div>
-
-      {/* Activity picker */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {ACTIVITIES.map((a) => {
-          const Icon = a.icon;
-          const selected = a.id === activeId;
-          return (
-            <button
-              key={a.id}
-              type="button"
-              onClick={() => setActiveId(a.id)}
-              aria-pressed={selected}
-              className={`rounded-2xl border p-4 text-left shadow-sm backdrop-blur-sm transition ${
-                selected
-                  ? "border-[#67132b] bg-[#67132b] text-white shadow-lg shadow-[#67132b]/25"
-                  : "border-[#ecdcc8] bg-white/85 hover:border-[#67132b]/50"
-              }`}
-            >
-              <div
-                className={`flex h-10 w-10 items-center justify-center rounded-full ${
-                  selected ? "bg-white/20 text-white" : "bg-[#f9e8e4] text-[#67132b]"
-                }`}
-              >
-                <Icon className="h-5 w-5" />
-              </div>
-              <div className="font-display-serif mt-3 text-lg font-bold">{a.title}</div>
-              <p className={`mt-1 text-sm leading-snug ${selected ? "text-white/85" : "text-[#6b5844]"}`}>
-                {a.tagline}
-              </p>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Input form */}
-        <section className="rounded-2xl border border-[#ecdcc8] bg-white/85 p-5 shadow-sm backdrop-blur-sm sm:p-6">
-          <h2 className="font-display-serif flex items-center gap-2.5 text-xl font-bold text-[#5c1126]">
-            <ActiveIcon className="h-5 w-5" />
-            {active.title}
-          </h2>
-          <form
-            className="mt-5 space-y-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (canRun && !running) handleRun();
-            }}
-          >
-            {active.fields.map((field) => (
+  const renderField = (field) => (
               <div key={field.key}>
-                <label
-                  htmlFor={`studio-${field.key}`}
-                  className="mb-1.5 block text-sm font-bold text-[#241a12]"
-                >
+                <label htmlFor={`studio-${field.key}`} className="field-label">
                   {field.label}
                   {field.required ? " *" : ""}
                 </label>
+                {field.hint && <p className="field-hint mb-1.5">{field.hint}</p>}
                 {field.type === "textarea" ? (
                   <textarea
                     id={`studio-${field.key}`}
@@ -467,14 +442,14 @@ export function AiStudioPage({ initialActivity = "market" }) {
                     placeholder={field.placeholder}
                     value={inputs[field.key] || ""}
                     onChange={(e) => setField(field.key, e.target.value)}
-                    className="w-full rounded-xl border border-[#ddc9ae] bg-[#fdfaf3] px-3.5 py-2.5 text-sm text-[#241a12] placeholder-[#9b8a76] focus:border-[#67132b] focus:outline-none"
+                    className="textarea"
                   />
                 ) : field.type === "select" ? (
                   <select
                     id={`studio-${field.key}`}
                     value={inputs[field.key] || field.options[0]}
                     onChange={(e) => setField(field.key, e.target.value)}
-                    className="w-full rounded-xl border border-[#ddc9ae] bg-[#fdfaf3] px-3.5 py-2.5 text-sm text-[#241a12] focus:border-[#67132b] focus:outline-none"
+                    className="select"
                   >
                     {field.options.map((op) => (
                       <option key={op} value={op}>
@@ -490,66 +465,131 @@ export function AiStudioPage({ initialActivity = "market" }) {
                     placeholder={field.placeholder}
                     value={inputs[field.key] || ""}
                     onChange={(e) => setField(field.key, e.target.value)}
-                    className="w-full rounded-xl border border-[#ddc9ae] bg-[#fdfaf3] px-3.5 py-2.5 text-sm text-[#241a12] placeholder-[#9b8a76] focus:border-[#67132b] focus:outline-none"
+                    className="input"
                   />
                 )}
               </div>
-            ))}
+  );
+
+  const latestRun = runs[0] || null;
+
+  const canRun = useMemo(
+    () =>
+      active.fields
+        .filter((f) => f.required)
+        .every((f) => String(inputs[f.key] || "").trim().length > 0),
+    [active, inputs]
+  );
+
+  return (
+    <div className="page">
+      <PageHeader
+        title="AI Studio"
+        description="Pick an activity and press Generate. Your profile fills the details; every draft waits for your approval."
+      />
+
+      {!profileReady && (
+        <Notice>
+          Set up your startup profile once (three questions) and these forms fill themselves in.{" "}
+          <button type="button" onClick={() => onNavigate?.("profile")} className="link">
+            Set up profile
+          </button>
+        </Notice>
+      )}
+
+      {/* Activity picker */}
+      <div role="group" aria-label="Activity" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        {ACTIVITIES.map((a) => {
+          const Icon = a.icon;
+          const selected = a.id === activeId;
+          return (
             <button
-              type="submit"
-              disabled={!canRun || running}
-              className="inline-flex items-center gap-2 rounded-full bg-[#67132b] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#67132b]/25 transition hover:bg-[#7d1a36] disabled:cursor-not-allowed disabled:opacity-50"
+              key={a.id}
+              type="button"
+              onClick={() => setActiveId(a.id)}
+              aria-pressed={selected}
+              className={`flex cursor-pointer items-start gap-3 rounded-lg border bg-surface p-4 text-left transition-colors ${
+                selected ? "border-fg" : "border-line hover:border-line-strong hover:bg-canvas"
+              }`}
             >
-              {running ? "Generating…" : "Generate draft"}
-              {!running && <ArrowRight className="h-4 w-4" />}
+              <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${selected ? "text-fg" : "text-fg-subtle"}`} aria-hidden="true" />
+              <span className="min-w-0">
+                <span className="block text-base font-medium text-fg">{a.title}</span>
+                <span className="mt-0.5 block text-sm leading-snug text-fg-muted">{a.tagline}</span>
+              </span>
             </button>
+          );
+        })}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Input form */}
+        <section className="card">
+          <CardHeader
+            title={
+              <span className="flex items-center gap-2">
+                <ActiveIcon className="h-4 w-4 text-fg-muted" aria-hidden="true" />
+                {active.title}
+              </span>
+            }
+          />
+          <form
+            className="card-body space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (canRun && !running) handleRun();
+            }}
+          >
+            {upfrontFields.length === 0 && (
+              <p className="text-sm text-fg-muted">
+                Everything this needs is already in your profile. Press Generate, or check the details below.
+              </p>
+            )}
+            {upfrontFields.map(renderField)}
+            {hiddenFields.length > 0 && (
+              <details className="rounded-md border border-line">
+                <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-fg">
+                  {prefilledCount > 0
+                    ? `Filled from your profile (${prefilledCount}) and more options`
+                    : "More options"}
+                </summary>
+                <div className="space-y-4 border-t border-line p-3">{hiddenFields.map(renderField)}</div>
+              </details>
+            )}
+            <div className="pt-1">
+              <button type="submit" disabled={!canRun || running} className="btn btn-primary">
+                {running && <Loader2 className="animate-spin" aria-hidden="true" />}
+                {running ? "Generating…" : "Generate draft"}
+              </button>
+            </div>
           </form>
         </section>
 
         {/* Result / skeleton */}
-        <section className="rounded-2xl border border-[#ecdcc8] bg-white/85 p-5 shadow-sm backdrop-blur-sm sm:p-6">
+        <section className="card">
           {running ? (
-            <div role="status" aria-busy="true" className="space-y-3">
+            <div role="status" aria-busy="true" className="card-body space-y-3">
               <span className="sr-only">Generating draft…</span>
-              <div className="h-6 w-48 animate-pulse rounded-lg bg-[#e9dcc8]" />
+              <div className="skeleton h-5 w-48" aria-hidden="true" />
               {[100, 92, 96, 70, 88, 60].map((w, i) => (
-                <div
-                  key={i}
-                  className="h-4 animate-pulse rounded-lg bg-[#e9dcc8]"
-                  style={{ width: `${w}%` }}
-                />
+                <div key={i} className="skeleton h-3.5" style={{ width: `${w}%` }} aria-hidden="true" />
               ))}
-              <div className="mt-4 h-40 animate-pulse rounded-xl bg-[#e9dcc8]" />
             </div>
           ) : latestRun ? (
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display-serif text-xl font-bold text-[#5c1126]">
-                  Draft — {ACTIVITIES.find((a) => a.id === latestRun.activity)?.title || latestRun.activity}
-                </h2>
-                <span
-                  className={`rounded-full px-3 py-1 text-xs font-bold capitalize ${
-                    latestRun.status === "approved"
-                      ? "bg-emerald-100 text-emerald-800"
-                      : latestRun.status === "rejected"
-                        ? "bg-rose-100 text-rose-800"
-                        : latestRun.status === "edited"
-                          ? "bg-sky-100 text-sky-800"
-                          : "bg-amber-100 text-amber-800"
-                  }`}
-                >
-                  {latestRun.status}
-                </span>
-              </div>
+            <>
+              <CardHeader
+                title={`Draft — ${ACTIVITIES.find((a) => a.id === latestRun.activity)?.title || latestRun.activity}`}
+                actions={<StatusBadge status={latestRun.status} label={latestRun.status} />}
+              />
 
               {editingId === latestRun.id ? (
-                <div className="mt-4 space-y-3">
+                <div className="card-body space-y-3">
                   <textarea
                     aria-label="Edit draft output"
                     rows={14}
                     value={editText}
                     onChange={(e) => setEditText(e.target.value)}
-                    className="w-full rounded-xl border border-[#ddc9ae] bg-[#fdfaf3] p-3 font-mono text-xs leading-relaxed text-[#241a12] focus:border-[#67132b] focus:outline-none"
+                    className="textarea font-mono text-sm"
                   />
                   <div className="flex gap-2">
                     <button
@@ -558,70 +598,64 @@ export function AiStudioPage({ initialActivity = "market" }) {
                         setRunStatus(latestRun.id, "edited", editText);
                         setEditingId(null);
                       }}
-                      className="rounded-full bg-[#67132b] px-4 py-2 text-xs font-bold text-white hover:bg-[#7d1a36]"
+                      className="btn btn-primary btn-sm"
                     >
                       Save &amp; approve edit
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingId(null)}
-                      className="rounded-full border border-[#ddc9ae] px-4 py-2 text-xs font-bold text-[#67132b]"
-                    >
+                    <button type="button" onClick={() => setEditingId(null)} className="btn btn-secondary btn-sm">
                       Cancel
                     </button>
                   </div>
                 </div>
               ) : (
                 <>
-                  <pre className="mt-4 whitespace-pre-wrap break-words rounded-xl bg-[#fdfaf3] p-4 font-sans text-sm leading-relaxed text-[#3d2c1c]">
-                    {latestRun.output}
-                  </pre>
+                  <div className="card-body space-y-4">
+                    <Markdown>{latestRun.output}</Markdown>
 
-                  {latestRun.leads?.length > 0 && (
-                    <div className="mt-4">
-                      <div className="mb-2 flex items-center justify-between">
-                        <h3 className="text-sm font-bold text-[#241a12]">
-                          Leads ({latestRun.leads.length})
-                        </h3>
-                        <button
-                          type="button"
-                          onClick={() => handleExportLeads(latestRun)}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-[#67132b] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#7d1a36]"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                          Export CSV
-                        </button>
-                      </div>
-                      <div className="overflow-x-auto rounded-xl border border-[#ecdcc8]">
-                        <table className="w-full min-w-[520px] text-left text-sm">
-                          <thead className="bg-[#fdf3e7] text-xs font-bold uppercase tracking-wide text-[#8a6f52]">
-                            <tr>
-                              <th className="px-3 py-2">Company</th>
-                              <th className="px-3 py-2">Website</th>
-                              <th className="px-3 py-2">Why it fits</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {latestRun.leads.map((lead) => (
-                              <tr key={lead.id} className="border-t border-[#f3e8d8]">
-                                <td className="px-3 py-2 font-semibold text-[#241a12]">{lead.company}</td>
-                                <td className="px-3 py-2 text-[#67132b]">{lead.website}</td>
-                                <td className="px-3 py-2 text-[#6b5844]">{lead.why_it_fits}</td>
+                    {latestRun.leads?.length > 0 && (
+                      <div>
+                        <div className="mb-2 flex items-center justify-between">
+                          <h3 className="text-sm font-medium text-fg">Leads ({latestRun.leads.length})</h3>
+                          <button
+                            type="button"
+                            onClick={() => handleExportLeads(latestRun)}
+                            className="btn btn-secondary btn-sm"
+                          >
+                            <Download aria-hidden="true" />
+                            Export CSV
+                          </button>
+                        </div>
+                        <div className="overflow-x-auto rounded-md border border-line">
+                          <table className="table min-w-[520px]">
+                            <thead>
+                              <tr>
+                                <th scope="col">Company</th>
+                                <th scope="col">Website</th>
+                                <th scope="col">Why it fits</th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                            </thead>
+                            <tbody>
+                              {latestRun.leads.map((lead) => (
+                                <tr key={lead.id}>
+                                  <td className="font-medium">{lead.company}</td>
+                                  <td className="font-mono text-xs text-fg-muted">{lead.website}</td>
+                                  <td className="text-fg-muted">{lead.why_it_fits}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
 
-                  <div className="mt-4 flex flex-wrap gap-2">
+                  <div className="card-footer">
                     <button
                       type="button"
                       onClick={() => setRunStatus(latestRun.id, "approved")}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500"
+                      className="btn btn-primary btn-sm"
                     >
-                      <Check className="h-3.5 w-3.5" /> Approve
+                      <Check aria-hidden="true" /> Approve
                     </button>
                     <button
                       type="button"
@@ -629,27 +663,27 @@ export function AiStudioPage({ initialActivity = "market" }) {
                         setEditingId(latestRun.id);
                         setEditText(latestRun.output);
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#67132b] px-4 py-2 text-xs font-bold text-white hover:bg-[#7d1a36]"
+                      className="btn btn-secondary btn-sm"
                     >
-                      <Pencil className="h-3.5 w-3.5" /> Edit
+                      <Pencil aria-hidden="true" /> Edit
                     </button>
                     <button
                       type="button"
                       onClick={() => setRunStatus(latestRun.id, "rejected")}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-500"
+                      className="btn btn-danger btn-sm"
                     >
-                      <X className="h-3.5 w-3.5" /> Reject
+                      <X aria-hidden="true" /> Reject
                     </button>
                   </div>
                 </>
               )}
-            </div>
+            </>
           ) : (
-            <div className="flex h-full min-h-64 flex-col items-center justify-center text-center">
-              <TrendingUp className="h-10 w-10 text-[#c9a98c]" />
-              <p className="mt-3 max-w-xs text-sm text-[#6b5844]">
-                Pick an activity, fill the form, and generate your first draft.
-                It will appear here for approval.
+            <div className="flex h-full min-h-64 flex-col items-center justify-center p-6 text-center">
+              <FileText className="h-6 w-6 text-fg-subtle" aria-hidden="true" />
+              <p className="mt-3 text-base font-medium text-fg">No draft yet</p>
+              <p className="mt-1 max-w-xs text-sm text-fg-muted">
+                Pick an activity, fill in the form and generate a draft. It will appear here for approval.
               </p>
             </div>
           )}
@@ -658,18 +692,16 @@ export function AiStudioPage({ initialActivity = "market" }) {
 
       {/* History */}
       {runs.length > 1 && (
-        <section className="rounded-2xl border border-[#ecdcc8] bg-white/85 p-5 shadow-sm backdrop-blur-sm sm:p-6">
-          <h2 className="font-display-serif text-xl font-bold text-[#5c1126]">Run history</h2>
-          <ul className="mt-3 divide-y divide-[#f3e8d8]">
+        <section className="card overflow-hidden">
+          <CardHeader title="Run history" />
+          <ul className="list">
             {runs.slice(1).map((run) => (
-              <li key={run.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
-                <span className="font-bold text-[#241a12]">
+              <li key={run.id} className="list-row flex flex-wrap items-center gap-3 text-sm">
+                <span className="font-medium text-fg">
                   {ACTIVITIES.find((a) => a.id === run.activity)?.title || run.activity}
                 </span>
-                <span className="capitalize text-[#6b5844]">{run.status}</span>
-                <span className="ml-auto text-xs text-[#9b8a76]">
-                  {new Date(run.createdAt).toLocaleString()}
-                </span>
+                <StatusBadge status={run.status} label={run.status} />
+                <span className="ml-auto text-xs text-fg-subtle">{new Date(run.createdAt).toLocaleString()}</span>
               </li>
             ))}
           </ul>

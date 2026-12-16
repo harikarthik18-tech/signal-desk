@@ -1,6 +1,6 @@
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,6 +15,7 @@ from app.schemas.collection import (
     SnapshotDetail,
     SnapshotSummary,
 )
+from app.services.cache import invalidate_user_cache
 from app.services.collector import collect_tracked_page
 
 router = APIRouter(tags=["collection"])
@@ -38,6 +39,7 @@ async def collect_page_now(
         except Exception:
             pass
 
+    invalidate_user_cache(current_user.id)
     return CollectPageResponse(
         page_id=page.id,
         url=page.url,
@@ -69,6 +71,16 @@ def get_snapshot_screenshot(
         )
     )
     if snapshot is None or not getattr(snapshot, "screenshot_path", None):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Screenshot not found.",
+        )
+    if snapshot.screenshot_path.startswith(("http://", "https://")):
+        from app.services.object_storage import ObjectStorageService
+
+        img_bytes = ObjectStorageService().get_bytes(snapshot.screenshot_path)
+        if img_bytes is not None:
+            return Response(content=img_bytes, media_type="image/png")
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Screenshot not found.",

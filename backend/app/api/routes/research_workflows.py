@@ -16,7 +16,6 @@ from pydantic import BaseModel, Field
 from app.api.deps import get_current_user
 from app.core.config import get_settings
 from app.models.user import User
-from app.workflows.research import ResearchAgentWorkflow
 
 router = APIRouter(tags=["research-workflows"])
 
@@ -76,6 +75,12 @@ def _check_owner(workflow_id: str, current_user: User) -> None:
         )
 
 
+@router.get("/api/research/status")
+def research_workflow_status(current_user: User = Depends(get_current_user)) -> dict:
+    """Tell the UI whether durable workflows are on, so it can skip them quietly."""
+    return {"temporal_enabled": bool(get_settings().temporal_enabled)}
+
+
 @router.post(
     "/api/research/workflows",
     status_code=status.HTTP_202_ACCEPTED,
@@ -86,6 +91,8 @@ async def start_research_workflow(
 ):
     """Start a durable Research Agent workflow (Temporal) and return its id."""
     _require_enabled()
+    from app.workflows.research import ResearchAgentWorkflow
+
     settings = get_settings()
     client = await _get_temporal_client()
     workflow_id = f"research-{current_user.id}-{uuid.uuid4().hex}"
@@ -114,6 +121,8 @@ async def get_research_workflow(
     """Workflow status/progress/output (via Temporal query or result)."""
     _require_enabled()
     _check_owner(workflow_id, current_user)
+    from app.workflows.research import ResearchAgentWorkflow
+
     client = await _get_temporal_client()
     handle = client.get_workflow_handle(workflow_id)
     try:
@@ -156,6 +165,8 @@ async def signal_research_workflow(
         )
     client = await _get_temporal_client()
     handle = client.get_workflow_handle(workflow_id)
+    from app.workflows.research import ResearchAgentWorkflow
+
     signal_fn = getattr(ResearchAgentWorkflow, method_name)
     await handle.signal(
         signal_fn,
@@ -172,6 +183,8 @@ async def cancel_research_workflow(
     """Cancel a running research workflow (founder Stop action)."""
     _require_enabled()
     _check_owner(workflow_id, current_user)
+    from app.workflows.research import ResearchAgentWorkflow
+
     client = await _get_temporal_client()
     handle = client.get_workflow_handle(workflow_id)
     await handle.cancel()

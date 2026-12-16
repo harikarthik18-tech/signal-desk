@@ -210,13 +210,35 @@ export async function runAgentActivity(payload) {
   return data;
 }
 
+// Quick setup: a few founder inputs -> drafted profile + suggested competitors.
+export async function onboardStartup(payload) {
+  const { data } = await api.post("/api/agent/onboard", payload);
+  return data;
+}
+
 export async function listAgentRuns() {
   const { data } = await api.get("/api/agent/runs");
   return data;
 }
 
 // --- Temporal Research Agent workflows (optional, feature-flagged) ---
+// Asked once per page load; when Temporal is off the UI uses /api/agent/run
+// directly instead of making a request that is bound to fail with 503.
+let workflowsEnabledPromise = null;
+export function researchWorkflowsEnabled() {
+  if (!workflowsEnabledPromise) {
+    workflowsEnabledPromise = api
+      .get("/api/research/status")
+      .then(({ data }) => Boolean(data?.temporal_enabled))
+      .catch(() => false);
+  }
+  return workflowsEnabledPromise;
+}
+
 export async function startResearchWorkflow(inputs) {
+  if (!(await researchWorkflowsEnabled())) {
+    throw new Error("Research workflows are not enabled.");
+  }
   const { data } = await api.post("/api/research/workflows", { inputs });
   return data;
 }

@@ -11,6 +11,20 @@ jobs:
     name: Backend Tests & Migrations
     runs-on: ubuntu-latest
 
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_password
+          MYSQL_DATABASE: signaldesk_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pci_root_password"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=15
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -27,14 +41,16 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
 
-      - name: Verify Alembic PostgreSQL DDL generation
+      - name: Verify Alembic MySQL/TiDB DDL generation
         working-directory: backend
         env:
-          DATABASE_URL: postgresql+psycopg://signaldesk:signaldesk@localhost:5432/signaldesk
+          DATABASE_URL: mysql+pymysql://root:ci_root_password@127.0.0.1:3306/signaldesk_test
         run: alembic upgrade head --sql > /dev/null
 
       - name: Run pytest suite
         env:
+          DATABASE_URL: mysql+pymysql://root:ci_root_password@127.0.0.1:3306/signaldesk_test
+          TEST_DATABASE_URL: mysql+pymysql://root:ci_root_password@127.0.0.1:3306/signaldesk_test
           JWT_SECRET_KEY: ci-test-secret-key
         run: pytest -v tests
 

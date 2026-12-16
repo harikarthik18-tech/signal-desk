@@ -21,7 +21,7 @@ from tests.conftest import register_user
 
 @pytest.fixture()
 def eager_celery(db_session: Session, monkeypatch):
-    """Configure Celery to execute tasks eagerly against the test SQLite session."""
+    """Configure Celery to execute tasks eagerly against the test TiDB session."""
     bind_engine = db_session.get_bind()
     TestSession = sessionmaker(autocommit=False, autoflush=False, bind=bind_engine)
     tasks_module.set_worker_session_factory(TestSession)

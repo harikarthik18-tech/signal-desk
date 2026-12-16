@@ -1,5 +1,6 @@
 import React from "react";
-import { LifeBuoy, Mail } from "lucide-react";
+import { ChevronDown, Mail } from "lucide-react";
+import { CardHeader, PageHeader } from "../components/ui";
 
 const SECTIONS = [
   {
@@ -32,55 +33,58 @@ const FAQS = [
   { q: "Where do reports come from?", a: "Reports & History generates PDFs from approved findings only, grouped by competitor, with sources and dates." },
 ];
 
-const card = "rounded-2xl border border-[#ecdcc8] bg-white/85 p-5 shadow-sm backdrop-blur-sm sm:p-6";
 
 export function HelpPage() {
   return (
-    <div className="space-y-6 text-[#241a12]">
-      <div>
-        <h1 className="font-display-serif flex items-center gap-3 text-3xl font-bold tracking-tight text-[#5c1126] sm:text-4xl">
-          <LifeBuoy className="h-8 w-8" />
-          Help & Support
-        </h1>
-        <p className="mt-2 max-w-2xl text-[15px] text-[#6b5844]">
-          Guides, answers and contact — everything you need to run SignalDesk with confidence.
-        </p>
-      </div>
+    <div className="page">
+      <PageHeader
+        title="Help & Support"
+        description="Guides, answers to common questions, and how to reach the team."
+      />
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className={card}>
-          <h2 className="font-display-serif text-xl font-bold text-[#5c1126]">Guides</h2>
-          <div className="mt-4 space-y-4">
+        <section className="card">
+          <CardHeader title="Guides" />
+          <div className="card-body space-y-5">
             {SECTIONS.map((s) => (
               <div key={s.title}>
-                <h3 className="text-sm font-bold">{s.title}</h3>
-                <p className="mt-1 text-sm leading-relaxed text-[#6b5844]">{s.body}</p>
+                <h3 className="text-base font-medium text-fg">{s.title}</h3>
+                <p className="mt-1 text-sm leading-relaxed text-fg-muted">{s.body}</p>
               </div>
             ))}
           </div>
         </section>
 
-        <section className={card}>
-          <h2 className="font-display-serif text-xl font-bold text-[#5c1126]">Frequently asked questions</h2>
-          <div className="mt-4 space-y-3">
-            {FAQS.map((f) => (
-              <details key={f.q} className="rounded-xl border border-[#ecdcc8] bg-[#fdfaf3] px-4 py-3">
-                <summary className="cursor-pointer text-sm font-bold">{f.q}</summary>
-                <p className="mt-2 text-sm leading-relaxed text-[#6b5844]">{f.a}</p>
-              </details>
-            ))}
-          </div>
-          <div className="mt-6 rounded-xl bg-[#fdf3e7] p-4">
-            <h3 className="text-sm font-bold">Still stuck?</h3>
-            <p className="mt-1 text-sm text-[#6b5844]">
-              Reach the team at{" "}
-              <a href="mailto:support@signaldesk.ai" className="inline-flex items-center gap-1 font-bold text-[#67132b] hover:underline">
-                <Mail className="h-3.5 w-3.5" /> support@signaldesk.ai
-              </a>{" "}
-              — include what you clicked and the exact error message shown, never your password.
+        <div className="space-y-6">
+          <section className="card overflow-hidden">
+            <CardHeader title="Frequently asked questions" />
+            <div className="list">
+              {FAQS.map((f) => (
+                <details key={f.q} className="group">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-fg hover:bg-canvas sm:px-6 [&::-webkit-details-marker]:hidden">
+                    {f.q}
+                    <ChevronDown
+                      className="h-4 w-4 shrink-0 text-fg-subtle transition-transform group-open:rotate-180"
+                      aria-hidden="true"
+                    />
+                  </summary>
+                  <p className="px-4 pb-4 text-sm leading-relaxed text-fg-muted sm:px-6">{f.a}</p>
+                </details>
+              ))}
+            </div>
+          </section>
+
+          <section className="card card-body">
+            <h2 className="section-title">Contact support</h2>
+            <p className="mt-1 text-sm text-fg-muted">
+              Email{" "}
+              <a href="mailto:support@signaldesk.ai" className="link inline-flex items-center gap-1">
+                <Mail className="h-3.5 w-3.5" aria-hidden="true" /> support@signaldesk.ai
+              </a>
+              . Include what you clicked and the exact error message shown. Never send your password.
             </p>
-          </div>
-        </section>
+          </section>
+        </div>
       </div>
     </div>
   );
