@@ -70,3 +70,8 @@
    docker compose -f infra/docker-compose.prod.yml up -d pgbouncer api-1 api-2 worker scheduler
    ```
 4. Once the old primary host is repaired, re-initialize it as a standby replica using `pg_basebackup` before re-attaching.
+
+## 5. Temporal Research Workflows & Optional RabbitMQ Broker
+Full design, config, and rollback: `docs/temporal-rabbitmq-integration.md`.
+- **Temporal (optional, off by default):** `docker compose --profile temporal up -d temporal-postgres temporal temporal-worker`, set `TEMPORAL_ENABLED=true` on api-1/api-2. Endpoints return 503 while disabled; Celery scans are unaffected either way.
+- **RabbitMQ (optional broker):** `docker compose --profile messaging up -d rabbitmq`, set `CELERY_BROKER_URL=amqp://…@rabbitmq:5672//` on api/worker/scheduler and restart them. Redis remains cache/locks/DLQ mirror. To roll back, unset `CELERY_BROKER_URL` (falls back to Redis broker) — drain AMQP queues first via Scan Now re-enqueue.

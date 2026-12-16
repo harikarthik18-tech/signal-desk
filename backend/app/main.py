@@ -13,6 +13,7 @@ from app.api.routes.digest import router as digest_router
 from app.api.routes.health import router as health_router
 from app.api.routes.insights import router as insights_router
 from app.api.routes.reports import router as reports_router
+from app.api.routes.research_workflows import router as research_workflows_router
 from app.api.routes.reviews import router as reviews_router
 from app.api.routes.scans import router as scans_router
 from app.core.config import get_settings
@@ -85,6 +86,7 @@ def create_app() -> FastAPI:
     app.include_router(reports_router)
     app.include_router(chat_router)
     app.include_router(digest_router)
+    app.include_router(research_workflows_router)
 
     @app.get("/metrics", include_in_schema=False)
     def prometheus_metrics():

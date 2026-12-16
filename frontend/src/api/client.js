@@ -215,6 +215,27 @@ export async function listAgentRuns() {
   return data;
 }
 
+// --- Temporal Research Agent workflows (optional, feature-flagged) ---
+export async function startResearchWorkflow(inputs) {
+  const { data } = await api.post("/api/research/workflows", { inputs });
+  return data;
+}
+
+export async function getResearchWorkflow(workflowId) {
+  const { data } = await api.get(`/api/research/workflows/${workflowId}`);
+  return data;
+}
+
+export async function signalResearchWorkflow(workflowId, payload) {
+  const { data } = await api.post(`/api/research/workflows/${workflowId}/signal`, payload);
+  return data;
+}
+
+export async function cancelResearchWorkflow(workflowId) {
+  const { data } = await api.post(`/api/research/workflows/${workflowId}/cancel`);
+  return data;
+}
+
 export async function askResearchChat(question) {
   const { data } = await api.post("/api/chat", { question });
   return data;

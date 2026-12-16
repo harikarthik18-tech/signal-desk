@@ -9,7 +9,14 @@ import {
   RotateCcw,
   Square,
 } from "lucide-react";
-import { runAgentActivity } from "../api/client";
+import {
+  cancelResearchWorkflow,
+  getResearchWorkflow,
+  runAgentActivity,
+  startResearchWorkflow,
+} from "../api/client";
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 import {
   estimatedMinutesFor,
   loadProfile,
@@ -103,6 +110,7 @@ export function ResearchAgentPage({ onNavigate }) {
   const [lastInputs, setLastInputs] = useState(null);
   const timerRef = useRef(null);
   const cancelledRef = useRef(false);
+  const workflowIdRef = useRef(null);
 
   useEffect(() => () => {
     if (timerRef.current) clearInterval(timerRef.current);
@@ -120,6 +128,9 @@ export function ResearchAgentPage({ onNavigate }) {
   const handleStop = () => {
     cancelledRef.current = true;
     stopTimer();
+    if (workflowIdRef.current && typeof cancelResearchWorkflow === "function") {
+      cancelResearchWorkflow(workflowIdRef.current).catch(() => {});
+    }
     setStatus("stopped");
     setError("Research stopped by you. Partial steps above were not saved as findings.");
   };
@@ -138,8 +149,30 @@ export function ResearchAgentPage({ onNavigate }) {
     }, 650);
 
     let text = null;
+    // Prefer the Temporal workflow when enabled; any failure (including
+    // the default 503 while TEMPORAL_ENABLED=false) falls through to the
+    // agent endpoint / local generator below.
     try {
-      if (typeof runAgentActivity === "function") {
+      if (typeof startResearchWorkflow === "function") {
+        const started = await startResearchWorkflow(inputs);
+        workflowIdRef.current = started?.workflow_id || null;
+        const deadline = Date.now() + 90000;
+        while (workflowIdRef.current && !cancelledRef.current && Date.now() < deadline) {
+          await sleep(2000);
+          const state = await getResearchWorkflow(workflowIdRef.current);
+          if (state?.output) {
+            text = state.output;
+            break;
+          }
+          if (state?.status && !["running", "awaiting_review"].includes(state.status)) break;
+        }
+      }
+    } catch {
+      text = null; // fall through to existing paths
+    }
+    if (cancelledRef.current) return;
+    try {
+      if (!text && typeof runAgentActivity === "function") {
         const res = await runAgentActivity({ activity: "research", inputs });
         text = res?.output || res?.result || res?.draft || null;
       }

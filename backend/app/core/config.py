@@ -57,6 +57,17 @@ class Settings(BaseSettings):
     weekly_scan_hour: int = 2
     weekly_scan_minute: int = 0
 
+    # Temporal research-workflow orchestration (optional, feature-flagged).
+    # Celery+Redis remain the execution engine for scans; Temporal only
+    # orchestrates long-running Research Agent workflows with human review.
+    # Disabled by default: when False, research-workflow endpoints return
+    # 503 and the frontend falls back to its local generator.
+    temporal_enabled: bool = False
+    temporal_address: str = "localhost:7233"
+    temporal_namespace: str = "default"
+    temporal_task_queue: str = "signaldesk-research"
+    temporal_review_timeout_days: int = 7
+
     # AI analysis (Phase 4)
     ollama_base_url: str = "http://localhost:11434"
     ollama_secondary_url: str = ""

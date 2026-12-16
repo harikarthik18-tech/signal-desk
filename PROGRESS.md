@@ -45,5 +45,11 @@
 - Frontend-first: new modules try future backend endpoints and fall back to local generators/storage (researchStore.js), so the full flow works before the extra backend endpoints are added. Existing stack retained (React JS, tab routing, free self-hosted Ollama models) rather than a TS/Router/Groq rewrite.
 - Verified: 7 frontend Vitest passing, `vite build` clean. Backend unchanged this round (59 pytest still passing from previous commit).
 
+## Temporal + RabbitMQ integration (optional, documented)
+- Temporal (feature-flagged, off by default) orchestrates only the long-running Research Agent workflow (10 steps, durable human-review wait with approve/reject/edit/request-more/verify signals, stop/retry via cancel). Activities reuse existing services; Celery+Redis still run all competitor scans/scheduler/digest.
+- API: `POST/GET /api/research/workflows…` (503 when disabled, owner-scoped by workflow-id prefix); worker entrypoint `python -m app.workflows.worker`; compose adds `temporal` profile (temporal-postgres + auto-setup server + temporal-worker).
+- RabbitMQ is an optional Celery broker (`messaging` profile; set `CELERY_BROKER_URL=amqp://…`): Redis stays as cache/locks/DLQ mirror and default broker.
+- Docs: `docs/temporal-rabbitmq-integration.md` (design, config, failure modes, rollback) + RUNBOOK §5. Tests: `tests/test_temporal_integration.py` (7 tests). Live Temporal/RabbitMQ round-trip not run locally (profile-gated).
+
 ## Environment Note
 - `docker` is not installed on this host, so container startup (`docker-compose.prod.yml`) was validated via YAML schema/service checks rather than live Docker container execution on this machine; backup/restore roundtrip, Redis fallback, S3 archival, and `/metrics` were executed and verified locally.

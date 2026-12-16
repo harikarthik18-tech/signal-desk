@@ -45,6 +45,13 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       # Only api-1 runs migrations (entrypoint.sh); api-2 overrides to false.
       RUN_MIGRATIONS: "true"
+      # Temporal research workflows are OPTIONAL (profile `temporal`).
+      # Default false => research-workflow endpoints return 503 and the
+      # frontend uses its local generator; Celery scans are unaffected.
+      TEMPORAL_ENABLED: ${TEMPORAL_ENABLED:-false}
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
+      TEMPORAL_TASK_QUEUE: ${TEMPORAL_TASK_QUEUE:-signaldesk-research}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY must be set in production}
       OLLAMA_BASE_URL: http://ollama-primary:11434
       OLLAMA_SECONDARY_URL: http://ollama-secondary:11434
@@ -349,7 +356,88 @@ services:
       - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - alertmanager_data:/alertmanager
 
+  # --- Optional: Temporal (Research Agent orchestration) ---------------
+  # Enable: docker compose --profile temporal up -d temporal temporal-worker
+  # and set TEMPORAL_ENABLED=true on the API services.
+  temporal-postgres:
+    image: postgres:16-alpine
+    container_name: signaldesk-temporal-postgres
+    restart: unless-stopped
+    profiles: ["temporal"]
+    environment:
+      POSTGRES_USER: temporal
+      POSTGRES_PASSWORD: temporal
+      POSTGRES_DB: temporal
+    volumes:
+      - temporal_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U temporal -d temporal"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  temporal:
+    image: temporalio/auto-setup:1.26.2
+    container_name: signaldesk-temporal
+    restart: unless-stopped
+    profiles: ["temporal"]
+    depends_on:
+      temporal-postgres:
+        condition: service_healthy
+    environment:
+      # auto-setup creates the temporal/temporal_visibility databases.
+      DB: postgres12
+      DB_ADDR: temporal-postgres
+      DB_PORT: "5432"
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: temporal
+    ports:
+      - "7233:7233"
+
+  temporal-worker:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: signaldesk-temporal-worker
+    restart: unless-stopped
+    profiles: ["temporal"]
+    command: ["python", "-m", "app.workflows.worker"]
+    environment:
+      TEMPORAL_ENABLED: "true"
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
+      TEMPORAL_TASK_QUEUE: ${TEMPORAL_TASK_QUEUE:-signaldesk-research}
+    depends_on:
+      temporal:
+        condition: service_started
+
+  # --- Optional: RabbitMQ (alternate Celery broker) --------------------
+  # Enable: docker compose --profile messaging up -d rabbitmq
+  # Then point Celery at AMQP (Redis remains cache/locks/DLQ mirror):
+  #   CELERY_BROKER_URL=amqp://${RABBITMQ_USER:-signaldesk}:${RABBITMQ_PASSWORD:-signaldesk_dev_password}@rabbitmq:5672//
+  # RabbitMQ is NOT required by the default stack (Redis broker).
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: signaldesk-rabbitmq
+    restart: unless-stopped
+    profiles: ["messaging"]
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-signaldesk}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-signaldesk_dev_password}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
 volumes:
+  temporal_pg_data:
+  rabbitmq_data:
   pg_primary_data:
   pg_replica_data:
   redis_data:
