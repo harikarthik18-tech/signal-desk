@@ -19,6 +19,12 @@ from app.models.user import User
 from app.services.ai_analyzer import _strip_markdown_fences
 from app.services.integrations import discovery, google, langfuse, notion, reader, slack, telegram, whisper
 from app.services.knowledge import format_memories, retrieve_memories
+from app.services.pii_guard import (
+    guard_text,
+    merge_guard_summaries,
+    resolve_mode,
+    sanitize_value,
+)
 
 router = APIRouter(tags=["integrations"])
 
@@ -69,6 +75,8 @@ def integrations_status(current_user: User = Depends(get_current_user)) -> List[
          "env": ["LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"]},
         {"id": "sentry", "name": "Sentry", "enabled": bool(cfg.sentry_dsn.strip()),
          "env": ["SENTRY_DSN", "VITE_SENTRY_DSN"]},
+        {"id": "pii_guard", "name": "PII Guardrails", "enabled": bool(cfg.pii_guardrails_enabled),
+         "detail": f"Mode: {resolve_mode(cfg)}", "env": ["PII_GUARDRAILS_ENABLED", "PII_GUARDRAILS_MODE"]},
     ]
 
 
@@ -139,30 +147,61 @@ def _meeting_markdown(notes: Dict[str, Any]) -> str:
 
 
 async def _summarise_meeting(db: Session, user: User, title: str, transcript: str) -> Dict[str, Any]:
-    raw = await _run_llm(system_prompt=MEETING_PROMPT, user_prompt=f"<transcript>\n{transcript[:60000]}\n</transcript>",
-                         settings=get_settings(), json_mode=True)
+    cfg = get_settings()
+    transcript_guard = guard_text(
+        transcript, surface="meeting_transcript", settings=cfg, allow_block=True
+    )
+    title_guard = guard_text(
+        title, surface="meeting_title", settings=cfg, allow_block=True
+    )
+    safe_transcript = transcript_guard.sanitized_text
+    safe_title = title_guard.sanitized_text
+
+    raw = await _run_llm(system_prompt=MEETING_PROMPT, user_prompt=f"<transcript>\n{safe_transcript[:60000]}\n</transcript>",
+                         settings=cfg, json_mode=True)
     notes = _json(raw)
     if not notes:
         raise _unavailable("The AI model is unavailable; try again shortly.")
-    notes["title"] = str(notes.get("title") or title or "Meeting notes")[:120]
+    notes["title"] = str(notes.get("title") or safe_title or "Meeting notes")[:120]
     markdown = _meeting_markdown(notes)
+    proposed = [m for m in notes.get("proposed_memories") or [] if isinstance(m, dict) and m.get("content")][:5]
+    action_items = notes.get("action_items") or []
+
+    out_guards: List[Optional[Dict[str, Any]]] = [
+        transcript_guard.to_summary(),
+        title_guard.to_summary(),
+    ]
+    if getattr(cfg, "pii_redact_ai_outputs", True) and resolve_mode(cfg) != "warn":
+        md_guard = guard_text(markdown, surface="meeting_output", settings=cfg, allow_block=False)
+        markdown = md_guard.sanitized_text
+        out_guards.append(md_guard.to_summary())
+        proposed, prop_guard = sanitize_value(
+            proposed, surface="meeting_memories", settings=cfg, allow_block=False
+        )
+        out_guards.append(prop_guard)
+        action_items, act_guard = sanitize_value(
+            action_items, surface="meeting_actions", settings=cfg, allow_block=False
+        )
+        out_guards.append(act_guard)
+
     conv = Conversation(user_id=user.id, title=f"Meeting: {notes['title']}"[:200])
     db.add(conv)
     db.flush()
     db.add_all([
-        ConversationMessage(conversation_id=conv.id, role="user", content=f"Meeting transcript ({title}):\n\n{transcript[:50000]}"),
+        ConversationMessage(conversation_id=conv.id, role="user", content=f"Meeting transcript ({safe_title}):\n\n{safe_transcript[:50000]}"),
         ConversationMessage(conversation_id=conv.id, role="assistant", content=markdown,
                             meta=json.dumps({"intent": "discovery", "deliverable": True, "source": "meeting"})),
     ])
     db.commit()
-    proposed = [m for m in notes.get("proposed_memories") or [] if isinstance(m, dict) and m.get("content")][:5]
     return {
         "conversation_id": conv.id,
         "title": notes["title"],
         "markdown": markdown,
-        "action_items": notes.get("action_items") or [],
+        "action_items": action_items,
         "proposed_memories": proposed,
-        "transcript_chars": len(transcript),
+        "transcript_chars": len(safe_transcript),
+        "safe_transcript": safe_transcript,
+        "pii_guardrail": merge_guard_summaries(*out_guards),
     }
 
 
@@ -188,7 +227,8 @@ async def meeting_transcribe(
     if not transcript:
         raise HTTPException(status_code=422, detail="No speech was found in the recording.")
     result = await _summarise_meeting(db, current_user, title or file.filename or "Recording", transcript)
-    result["transcript"] = transcript[:20000]
+    safe_tx = result.pop("safe_transcript", transcript)
+    result["transcript"] = safe_tx[:20000]
     return result
 
 
@@ -203,7 +243,9 @@ async def meeting_summarize(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
-    return await _summarise_meeting(db, current_user, payload.title or "Pasted notes", payload.text.strip())
+    result = await _summarise_meeting(db, current_user, payload.title or "Pasted notes", payload.text.strip())
+    result.pop("safe_transcript", None)
+    return result
 
 
 # --------------------------------------------------------------- discovery
@@ -221,13 +263,18 @@ present in the posts. Up to 5 themes, most frequent first."""
 
 @router.post("/api/discovery/search")
 async def discovery_search(payload: DiscoveryRequest, current_user: User = Depends(get_current_user)) -> Dict[str, Any]:
-    found = await discovery.search_all(payload.query.strip(), topic=payload.topic.strip())
+    cfg = get_settings()
+    q_guard = guard_text(payload.query.strip(), surface="discovery_query", settings=cfg, allow_block=True)
+    found = await discovery.search_all(q_guard.sanitized_text, topic=payload.topic.strip())
     analysis: Dict[str, Any] = {}
+    posts_guard = None
     if found["items"]:
         posts = "\n".join(f"- [{i['source']}] {i['title']} ({i['url']}): {i['snippet']}" for i in found["items"][:30])
-        analysis = _json(await _run_llm(system_prompt=DISCOVERY_PROMPT, user_prompt=f"Topic: {payload.query}\n\n{posts}",
-                                        settings=get_settings(), json_mode=True))
-    return {**found, "analysis": analysis}
+        pg = guard_text(posts, surface="discovery_posts", settings=cfg, allow_block=False)
+        posts_guard = pg.to_summary()
+        analysis = _json(await _run_llm(system_prompt=DISCOVERY_PROMPT, user_prompt=f"Topic: {q_guard.sanitized_text}\n\n{pg.sanitized_text}",
+                                        settings=cfg, json_mode=True))
+    return {**found, "analysis": analysis, "pii_guardrail": merge_guard_summaries(q_guard.to_summary(), posts_guard)}
 
 
 # ------------------------------------------------------------------ export
@@ -283,13 +330,15 @@ class BriefRequest(BaseModel):
 async def calendar_brief(payload: BriefRequest, current_user: User = Depends(get_current_user),
                          db: Session = Depends(get_db)) -> Dict[str, Any]:
     cfg = get_settings()
-    about = f"{payload.title} {payload.description} {' '.join(payload.attendees)}"
+    title_g = guard_text(payload.title, surface="calendar_brief_input", settings=cfg, allow_block=True)
+    desc_g = guard_text(payload.description, surface="calendar_brief_input", settings=cfg, allow_block=True)
+    about = f"{title_g.sanitized_text} {desc_g.sanitized_text}"
     memories = await retrieve_memories(db, current_user.id, about, limit=10, settings=cfg)
     db.commit()
     domains = sorted({a.split("@", 1)[1] for a in payload.attendees if "@" in a})
     prompt = (
-        f"Meeting: {payload.title}\nWhen: {payload.start}\nAttendee domains: {', '.join(domains) or 'unknown'}\n"
-        f"Agenda/notes: {payload.description or 'none'}\n\n<remembered_knowledge>\n{format_memories(memories)}\n</remembered_knowledge>"
+        f"Meeting: {title_g.sanitized_text}\nWhen: {payload.start}\nAttendee domains: {', '.join(domains) or 'unknown'}\n"
+        f"Agenda/notes: {desc_g.sanitized_text or 'none'}\n\n<remembered_knowledge>\n{format_memories(memories)}\n</remembered_knowledge>"
     )
     text = await _run_llm(
         system_prompt=(
@@ -302,7 +351,17 @@ async def calendar_brief(payload: BriefRequest, current_user: User = Depends(get
     )
     if not text:
         raise _unavailable("The AI model is unavailable; try again shortly.")
-    return {"markdown": text.strip(), "used_memories": len(memories)}
+    cleaned = text.strip()
+    out_g = None
+    if getattr(cfg, "pii_redact_ai_outputs", True) and resolve_mode(cfg) != "warn":
+        og = guard_text(cleaned, surface="calendar_brief_output", settings=cfg, allow_block=False)
+        cleaned = og.sanitized_text
+        out_g = og.to_summary()
+    return {
+        "markdown": cleaned,
+        "used_memories": len(memories),
+        "pii_guardrail": merge_guard_summaries(title_g.to_summary(), desc_g.to_summary(), out_g),
+    }
 
 
 # ---------------------------------------------------------------- outreach
@@ -317,7 +376,9 @@ class OutreachRequest(BaseModel):
 async def outreach_draft(payload: OutreachRequest, current_user: User = Depends(get_current_user),
                          db: Session = Depends(get_db)) -> Dict[str, Any]:
     cfg = get_settings()
-    memories = await retrieve_memories(db, current_user.id, f"{payload.company} {payload.why} product customer",
+    comp_g = guard_text(payload.company, surface="outreach_input", settings=cfg, allow_block=True)
+    why_g = guard_text(payload.why, surface="outreach_input", settings=cfg, allow_block=True)
+    memories = await retrieve_memories(db, current_user.id, f"{comp_g.sanitized_text} {why_g.sanitized_text} product customer",
                                        limit=8, settings=cfg)
     db.commit()
     raw = await _run_llm(
@@ -327,7 +388,7 @@ async def outreach_draft(payload: OutreachRequest, current_user: User = Depends(
             'no invented facts. Return ONLY JSON {"subject": "...", "body": "..."}.'
         ),
         user_prompt=(
-            f"Company: {payload.company}\nWebsite: {payload.website}\nWhy they fit: {payload.why}\n"
+            f"Company: {comp_g.sanitized_text}\nWebsite: {payload.website}\nWhy they fit: {why_g.sanitized_text}\n"
             f"Sender: {current_user.full_name or 'the founder'}\n\n<about_the_founder>\n{format_memories(memories)}\n</about_the_founder>"
         ),
         settings=cfg,
@@ -336,5 +397,16 @@ async def outreach_draft(payload: OutreachRequest, current_user: User = Depends(
     draft = _json(raw)
     if not draft.get("body"):
         raise _unavailable("The AI model is unavailable; try again shortly.")
-    return {"subject": str(draft.get("subject") or f"Quick question for {payload.company}")[:200],
-            "body": str(draft["body"])[:4000], "to": payload.to}
+    subject = str(draft.get("subject") or f"Quick question for {comp_g.sanitized_text}")[:200]
+    body = str(draft["body"])[:4000]
+    out_g = None
+    if getattr(cfg, "pii_redact_ai_outputs", True) and resolve_mode(cfg) != "warn":
+        bg = guard_text(body, surface="outreach_output", settings=cfg, allow_block=False)
+        body = bg.sanitized_text
+        out_g = bg.to_summary()
+    return {
+        "subject": subject,
+        "body": body,
+        "to": payload.to,
+        "pii_guardrail": merge_guard_summaries(comp_g.to_summary(), why_g.to_summary(), out_g),
+    }

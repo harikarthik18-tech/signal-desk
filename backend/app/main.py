@@ -3,6 +3,7 @@ import uuid
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.routes.agent import router as agent_router
 from app.api.routes.auth import router as auth_router
@@ -11,6 +12,7 @@ from app.api.routes.collection import router as collection_router
 from app.api.routes.competitors import router as competitors_router
 from app.api.routes.dashboard import router as dashboard_router
 from app.api.routes.digest import router as digest_router
+from app.api.routes.guardrails import router as guardrails_router
 from app.api.routes.health import router as health_router
 from app.api.routes.insights import router as insights_router
 from app.api.routes.integrations import router as integrations_router
@@ -26,6 +28,7 @@ from app.core.metrics import (
     HTTP_REQUESTS_TOTAL,
     metrics_response,
 )
+from app.services.pii_guard import PIIDetectedError
 
 
 def create_app() -> FastAPI:
@@ -87,6 +90,16 @@ def create_app() -> FastAPI:
         )
         return response
 
+    @app.exception_handler(PIIDetectedError)
+    async def pii_detected_handler(_request: Request, exc: PIIDetectedError):
+        return JSONResponse(
+            status_code=422,
+            content={
+                "detail": str(exc),
+                "pii_guardrail": exc.result.to_summary(),
+            },
+        )
+
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(competitors_router)
@@ -102,6 +115,7 @@ def create_app() -> FastAPI:
     app.include_router(research_workflows_router)
     app.include_router(knowledge_router)
     app.include_router(integrations_router)
+    app.include_router(guardrails_router)
 
     @app.get("/metrics", include_in_schema=False)
     def prometheus_metrics():

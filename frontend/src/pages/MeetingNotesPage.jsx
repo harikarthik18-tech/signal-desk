@@ -3,7 +3,7 @@ import { BookmarkPlus, Brain, Check, FileAudio, Loader2, MessageSquare } from "l
 import { addMemory, extractErrorMessage, summarizeMeeting, transcribeMeeting } from "../api/client";
 import { ExportButtons } from "../components/ExportButtons";
 import { Markdown } from "../components/Markdown";
-import { CardHeader, Notice, PageHeader } from "../components/ui";
+import { CardHeader, Notice, PageHeader, PiiGuardNotice } from "../components/ui";
 import { estimatedMinutesFor, loadRuns, saveRuns } from "../lib/researchStore";
 
 const MAX_MB = 25;
@@ -162,7 +162,8 @@ export function MeetingNotesPage({ onOpenConversation, onNavigate }) {
         <div className="grid max-w-5xl gap-6 lg:grid-cols-[1fr_320px]">
           <section className="card">
             <CardHeader title={result.title} description={`Ready in ${result.aiSeconds}s · draft until you approve it`} />
-            <div className="card-body">
+            <div className="card-body space-y-4">
+              {result.pii_guardrail?.detected && <PiiGuardNotice guard={result.pii_guardrail} />}
               <Markdown className="markdown-plain">{result.markdown}</Markdown>
             </div>
             <div className="card-footer flex-wrap">

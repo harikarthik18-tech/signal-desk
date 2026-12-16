@@ -131,6 +131,12 @@ class Settings(BaseSettings):
     # Sentry error monitoring
     sentry_dsn: str = ""
     sentry_traces_sample_rate: float = 0.0
+
+    # PII Detection & Guardrails
+    pii_guardrails_enabled: bool = True
+    pii_guardrails_mode: str = "redact"  # redact | block | warn
+    pii_redact_ai_outputs: bool = True
+    pii_guardrails_entities: str = ""
     ollama_base_url: str = "http://localhost:11434"
     ollama_secondary_url: str = ""
     ollama_primary_model: str = "qwen3:4b"
@@ -218,6 +224,14 @@ class Settings(BaseSettings):
             "failure_threshold": self.ollama_cb_failure_threshold,
             "recovery_timeout_seconds": self.ollama_cb_recovery_seconds,
         }
+
+    @field_validator("pii_guardrails_mode")
+    @classmethod
+    def validate_pii_guardrails_mode(cls, value: str) -> str:
+        cleaned = (value or "redact").strip().lower()
+        if cleaned not in {"redact", "block", "warn"}:
+            raise ValueError("pii_guardrails_mode must be one of: redact, block, warn.")
+        return cleaned
 
     @field_validator("jwt_secret_key")
     @classmethod

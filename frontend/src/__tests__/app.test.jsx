@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import * as apiClient from "../api/client";
@@ -50,6 +50,13 @@ vi.mock("../api/client", async () => {
     fetchUpcomingMeetings: vi.fn(),
     prepareMeetingBrief: vi.fn(),
     draftOutreachEmail: vi.fn(),
+    fetchGuardrailStatus: vi.fn().mockResolvedValue({
+      enabled: true,
+      mode: "redact",
+      redact_ai_outputs: true,
+      supported_entities: [{ id: "email", label: "Email address", enabled: true }],
+    }),
+    scanPiiText: vi.fn(),
     fetchKnowledgeSummary: vi.fn().mockResolvedValue({
       conversations: 0,
       messages: 0,
@@ -777,5 +784,48 @@ describe("SignalDesk AI Phase 5 UI", () => {
     expect(fakeWin.location.href).toContain("su=Hello+Acme");
     expect(apiClient.draftOutreachEmail).toHaveBeenCalledWith({ company: "Acme Store", website: "https://acme.example", why: "Sells online" });
     openSpy.mockRestore();
+  });
+
+  it("shows live PII warning in Assistant and redacts PII in Customer Insights and Settings scanner", async () => {
+    const { AssistantPage } = await import("../pages/AssistantPage");
+    render(<AssistantPage />);
+    fireEvent.change(screen.getByLabelText("Message SignalDesk"), {
+      target: { value: "Email alice@acme.com about pricing" },
+    });
+    expect(screen.getByText(/PII Guardrail: detected 1 Email address/i)).toBeInTheDocument();
+    cleanup();
+
+    const { CustomerInsightsPage } = await import("../pages/CustomerInsightsPage");
+    render(<CustomerInsightsPage />);
+    fireEvent.change(screen.getByLabelText(/Customer feedback/i), {
+      target: { value: "Contact bob@client.io — love the product but wish exports were faster" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Analyze feedback/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/PII Guardrail:/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/\[REDACTED_EMAIL\]/).length).toBeGreaterThan(0);
+    });
+    cleanup();
+
+    apiClient.scanPiiText.mockResolvedValue({
+      has_pii: true,
+      mode: "redact",
+      sanitized_text: "Call [REDACTED_PHONE]",
+      summary: { detected: true, action: "redacted", entity_counts: { phone: 1 } },
+      findings: [{ entity_type: "phone", label: "Phone number", preview: "***-2671" }],
+    });
+    const { AuthProvider } = await import("../context/AuthContext");
+    const { SettingsPage } = await import("../pages/SettingsPage");
+    render(
+      <AuthProvider>
+        <SettingsPage />
+      </AuthProvider>
+    );
+    await waitFor(() => expect(screen.getByText("PII Detection & Guardrails")).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText("Test PII scanner"), {
+      target: { value: "Call +1 (415) 555-2671" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Scan text/i }));
+    await waitFor(() => expect(screen.getByText("Call [REDACTED_PHONE]")).toBeInTheDocument());
   });
 });

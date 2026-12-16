@@ -4,6 +4,7 @@ import httpx
 
 from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
+from app.services.pii_guard import guard_text
 
 logger = get_logger(__name__)
 
@@ -21,7 +22,12 @@ async def tavily_search(
     """Query Tavily Search API and return normalized public web results."""
     cfg = settings or get_settings()
     api_key = (cfg.tavily_api_key or "").strip()
-    clean_query = (query or "").strip()
+    clean_query = guard_text(
+        (query or "").strip(),
+        surface="tavily_search",
+        settings=cfg,
+        allow_block=False,
+    ).sanitized_text
     if not api_key or not clean_query:
         return []
 

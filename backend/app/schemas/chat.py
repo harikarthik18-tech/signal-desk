@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import List
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -30,3 +30,4 @@ class ChatResponse(BaseModel):
     found: bool
     search_backend: str
     sources: List[ChatSourceResponse]
+    pii_guardrail: Optional[Dict[str, Any]] = None

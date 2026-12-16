@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { ExternalLink, Loader2, MessageSquare, Send } from "lucide-react";
 import { askResearchChat, extractErrorMessage } from "../api/client";
 import { ErrorBanner } from "../components/StateViews";
-import { PageHeader } from "../components/ui";
+import { PageHeader, PiiGuardNotice } from "../components/ui";
 import { Markdown } from "../components/Markdown";
 
 const STARTER_QUESTIONS = [
@@ -36,6 +36,7 @@ export function ResearchChatPage() {
           found: res.found,
           sources: res.sources || [],
           searchBackend: res.search_backend,
+          piiGuardrail: res.pii_guardrail || null,
         },
       ]);
     } catch (err) {
@@ -92,8 +93,9 @@ export function ResearchChatPage() {
                     </div>
                   </div>
                 ) : (
-                  <div key={idx} className="max-w-3xl">
+                  <div key={idx} className="max-w-3xl space-y-2">
                     <div className="eyebrow mb-1">SignalDesk Research</div>
+                    {msg.piiGuardrail?.detected && <PiiGuardNotice guard={msg.piiGuardrail} />}
                     <Markdown className="markdown-plain">{msg.text}</Markdown>
 
                     {msg.sources && msg.sources.length > 0 && (

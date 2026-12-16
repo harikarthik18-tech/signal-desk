@@ -16,6 +16,7 @@ import httpx
 
 from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
+from app.services.pii_guard import guard_text
 
 logger = get_logger(__name__)
 
@@ -48,7 +49,12 @@ async def embed_text(
 ) -> Optional[List[float]]:
     cfg = settings or get_settings()
     provider = resolve_provider(cfg)
-    clean = (text or "").strip()[:4000]
+    clean = guard_text(
+        (text or "").strip()[:4000],
+        surface=f"embeddings:{provider}",
+        settings=cfg,
+        allow_block=False,
+    ).sanitized_text
     if provider == "none" or not clean:
         return None
 

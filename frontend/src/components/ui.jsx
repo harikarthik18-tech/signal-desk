@@ -1,5 +1,6 @@
 import React from "react";
-import { AlertTriangle, Check, CheckCircle2, Circle, Clock, Info, Pencil, X } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, Circle, Clock, Info, Pencil, ShieldAlert, X } from "lucide-react";
+import { formatGuardCounts } from "../lib/piiGuard";
 
 /** Consistent page heading: title, optional description, optional actions. */
 export function PageHeader({ title, description, actions }) {
@@ -83,6 +84,29 @@ export function Notice({ tone = "neutral", children, role = "status" }) {
     <div role={role} className={`notice ${toneClass}`}>
       <Icon aria-hidden="true" />
       <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+/** Warning badge/notice shown when PII detection guardrails triggered. */
+export function PiiGuardNotice({ guard, compact = false }) {
+  if (!guard?.detected) return null;
+  const details = formatGuardCounts(guard);
+  const verb = guard.action === "warned" ? "Detected" : guard.action === "blocked" ? "Blocked" : "Redacted";
+  if (compact) {
+    return (
+      <span className="badge badge-warning" title={`PII Guardrail: ${verb} ${details}`}>
+        <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+        PII {verb.toLowerCase()}: {details}
+      </span>
+    );
+  }
+  return (
+    <div role="status" className="notice notice-warning">
+      <ShieldAlert aria-hidden="true" />
+      <div className="min-w-0">
+        <span className="font-medium">PII Guardrail:</span> {verb} sensitive data ({details}) before AI processing.
+      </div>
     </div>
   );
 }

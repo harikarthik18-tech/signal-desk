@@ -17,6 +17,7 @@ from app.models.user import User
 from app.services.assistant import run_turn
 from app.services.embeddings import resolve_provider
 from app.services.knowledge import MEMORY_KINDS, remember
+from app.services.pii_guard import guard_text
 
 router = APIRouter(tags=["knowledge"])
 
@@ -233,9 +234,10 @@ async def send_message(
             detail="The AI model is unavailable right now. Your message was not sent; try again in a moment.",
         )
 
-    user_msg = ConversationMessage(conversation_id=conv.id, role="user", content=content)
+    user_content = turn.sanitized_message or content
+    user_msg = ConversationMessage(conversation_id=conv.id, role="user", content=user_content)
     learned = [_memory_out(m) for m in turn.learned]
-    meta = {
+    meta: Dict[str, Any] = {
         "intent": turn.intent,
         "deliverable": turn.deliverable,
         "suggestions": turn.suggestions,
@@ -244,6 +246,8 @@ async def send_message(
         "profile_updates": turn.profile_updates,
         "used_memories": turn.used_memories,
     }
+    if turn.pii_guardrail:
+        meta["pii_guardrail"] = turn.pii_guardrail
     assistant_msg = ConversationMessage(
         conversation_id=conv.id, role="assistant", content=turn.reply, meta=json.dumps(meta)
     )
@@ -267,6 +271,7 @@ async def send_message(
         "deliverable": turn.deliverable,
         "suggestions": turn.suggestions,
         "sources": turn.sources,
+        "pii_guardrail": turn.pii_guardrail,
     }
 
 
@@ -293,19 +298,24 @@ async def add_memory(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
+    mem_guard = guard_text(payload.content, surface="knowledge_memory_manual", allow_block=True)
     mem = await remember(
         db,
         current_user.id,
-        payload.content,
+        mem_guard.sanitized_text,
         kind=_kind(payload.kind),
         source="manual",
         pinned=payload.pinned,
+        allow_block=False,
     )
     if mem is None:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Memory is too short.")
     db.commit()
     db.refresh(mem)
-    return _memory_out(mem)
+    out = _memory_out(mem)
+    if mem_guard.has_pii:
+        out["pii_guardrail"] = mem_guard.to_summary()
+    return out
 
 
 @router.patch("/api/knowledge/memories/{memory_id}")
@@ -316,10 +326,13 @@ async def update_memory(
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
     mem = _own_memory(db, current_user, memory_id)
+    guard_summary = None
     if payload.content is not None:
         from app.services.embeddings import embed_text
 
-        mem.content = payload.content.strip()
+        mem_guard = guard_text(payload.content.strip(), surface="knowledge_memory_edit", allow_block=True)
+        guard_summary = mem_guard.to_summary()
+        mem.content = mem_guard.sanitized_text
         emb = await embed_text(mem.content)
         mem.embedding = json.dumps(emb) if emb else None
         mem.source = "edited"
@@ -329,7 +342,10 @@ async def update_memory(
         mem.pinned = payload.pinned
     db.commit()
     db.refresh(mem)
-    return _memory_out(mem)
+    out = _memory_out(mem)
+    if guard_summary:
+        out["pii_guardrail"] = guard_summary
+    return out
 
 
 @router.delete("/api/knowledge/memories/{memory_id}", status_code=status.HTTP_204_NO_CONTENT)

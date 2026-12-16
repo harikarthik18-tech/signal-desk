@@ -43,6 +43,12 @@ OLLAMA_CIRCUIT_BREAKER_STATE = Gauge(
     ["model", "state"],
 )
 
+PII_GUARDRAIL_EVENTS_TOTAL = Counter(
+    "signaldesk_pii_guardrail_events_total",
+    "Total PII guardrail detections by surface, entity type, and action",
+    ["surface", "entity_type", "action"],
+)
+
 
 def metrics_response() -> Response:
     """Expose Prometheus metrics in text exposition format."""

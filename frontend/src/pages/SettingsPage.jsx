@@ -1,7 +1,9 @@
-import React, { useState } from "react";
-import { AlertTriangle, Download, Trash2 } from "lucide-react";
-import { CardHeader, Notice, PageHeader } from "../components/ui";
+import React, { useEffect, useState } from "react";
+import { AlertTriangle, Download, ShieldCheck, Trash2 } from "lucide-react";
+import { fetchGuardrailStatus, scanPiiText } from "../api/client";
+import { CardHeader, Notice, PageHeader, PiiGuardNotice } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { scanClientPii } from "../lib/piiGuard";
 import { KEYS, loadSettings, saveSettings } from "../lib/researchStore";
 
 const NOTIFICATION_OPTIONS = [
@@ -19,6 +21,44 @@ export function SettingsPage() {
   const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
   const [pwError, setPwError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [guardStatus, setGuardStatus] = useState(null);
+  const [scanInput, setScanInput] = useState("");
+  const [scanResult, setScanResult] = useState(null);
+  const [scanning, setScanning] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve()
+      .then(() => fetchGuardrailStatus?.())
+      .then((res) => {
+        if (!cancelled && res) setGuardStatus(res);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handlePiiScan = async (e) => {
+    e.preventDefault();
+    if (!scanInput.trim() || scanning) return;
+    setScanning(true);
+    try {
+      const res = await scanPiiText(scanInput);
+      setScanResult(res);
+    } catch {
+      const local = scanClientPii(scanInput);
+      setScanResult({
+        has_pii: local.detected,
+        mode: "redact",
+        sanitized_text: local.sanitizedText,
+        summary: local.summary,
+        findings: [],
+      });
+    } finally {
+      setScanning(false);
+    }
+  };
 
   const update = (next) => {
     setSettings(next);
@@ -161,6 +201,67 @@ export function SettingsPage() {
                 Used for <em>estimated</em> time saved. Measured AI + review time is always reported separately on the dashboard.
               </p>
             </div>
+          </div>
+        </section>
+
+        <section className="card">
+          <CardHeader
+            title="PII Detection & Guardrails"
+            description="Scans prompts, transcripts, memories, and AI outputs for sensitive personal data and secrets."
+          />
+          <div className="card-body space-y-4">
+            <dl className="divide-y divide-line text-sm">
+              {[
+                ["Status", guardStatus ? (guardStatus.enabled ? "Enabled" : "Disabled") : "Enabled (built-in)"],
+                ["Action mode", guardStatus?.mode || "redact"],
+                ["AI output scrubbing", guardStatus ? (guardStatus.redact_ai_outputs ? "Enabled" : "Disabled") : "Enabled"],
+                [
+                  "Protected entities",
+                  guardStatus?.supported_entities
+                    ? `${guardStatus.supported_entities.filter((e) => e.enabled).length} active detectors`
+                    : "Email, phone, payment card, SSN, IBAN, PAN, Aadhaar, IP, API keys",
+                ],
+              ].map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-4 py-2 first:pt-0">
+                  <dt className="text-fg-muted">{k}</dt>
+                  <dd className="text-right font-medium capitalize text-fg">{v}</dd>
+                </div>
+              ))}
+            </dl>
+
+            <form onSubmit={handlePiiScan} className="space-y-3 border-t border-line pt-4">
+              <label htmlFor="pii-test-input" className="field-label">
+                Test PII scanner
+              </label>
+              <textarea
+                id="pii-test-input"
+                rows={3}
+                value={scanInput}
+                onChange={(e) => setScanInput(e.target.value)}
+                placeholder="Paste sample text with an email, phone, SSN, card, or API key to verify detection…"
+                className="textarea"
+              />
+              <button type="submit" disabled={!scanInput.trim() || scanning} className="btn btn-secondary btn-sm">
+                <ShieldCheck aria-hidden="true" />
+                {scanning ? "Scanning…" : "Scan text"}
+              </button>
+            </form>
+
+            {scanResult && (
+              <div className="space-y-2 rounded-md border border-line bg-canvas p-3 text-sm">
+                {scanResult.has_pii ? (
+                  <>
+                    <PiiGuardNotice guard={scanResult.summary} compact />
+                    <p className="text-xs font-medium text-fg-muted">Sanitized output:</p>
+                    <pre className="overflow-x-auto whitespace-pre-wrap rounded bg-surface p-2 font-mono text-xs text-fg">
+                      {scanResult.sanitized_text}
+                    </pre>
+                  </>
+                ) : (
+                  <p className="text-sm text-success">No PII or secrets detected.</p>
+                )}
+              </div>
+            )}
           </div>
         </section>
 

@@ -17,7 +17,7 @@ const GROUPS = [
   { title: "Decide from anywhere", ids: ["telegram", "slack"] },
   { title: "Capture and research", ids: ["whisper", "jina", "hackernews", "reddit", "producthunt"] },
   { title: "Send work where you use it", ids: ["notion", "sheets", "gmail", "calendar"] },
-  { title: "Quality and monitoring", ids: ["langfuse", "sentry"] },
+  { title: "Quality and monitoring", ids: ["pii_guard", "langfuse", "sentry"] },
 ];
 
 const WHAT_IT_DOES = {
@@ -34,6 +34,7 @@ const WHAT_IT_DOES = {
   calendar: "Prepares a brief before each upcoming meeting.",
   langfuse: "Records every AI call: speed, model and output, for measuring quality.",
   sentry: "Reports app errors before a user runs into them.",
+  pii_guard: "Detects and masks sensitive personal data (emails, phones, cards, SSNs, API keys) before AI processing.",
 };
 
 function StatusPill({ enabled }) {

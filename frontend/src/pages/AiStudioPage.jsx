@@ -23,7 +23,8 @@ import {
 } from "../api/client";
 import { ExportButtons } from "../components/ExportButtons";
 import { estimatedMinutesFor, hasProfile, profileDefaults } from "../lib/researchStore";
-import { CardHeader, Notice, PageHeader, StatusBadge } from "../components/ui";
+import { scanClientPii } from "../lib/piiGuard";
+import { CardHeader, Notice, PageHeader, PiiGuardNotice, StatusBadge } from "../components/ui";
 import { Markdown } from "../components/Markdown";
 
 /**
@@ -326,6 +327,7 @@ export function AiStudioPage({ initialActivity = "market", onNavigate }) {
     defaultsFor(ACTIVITIES.find((a) => a.id === initialActivity) || ACTIVITIES[0], profileDefaults())
   );
   const [running, setRunning] = useState(false);
+  const [runError, setRunError] = useState("");
   const [runs, setRuns] = useState(() => loadRuns());
   const [editingId, setEditingId] = useState(null);
   const [editText, setEditText] = useState("");
@@ -375,9 +377,11 @@ export function AiStudioPage({ initialActivity = "market", onNavigate }) {
 
   const handleRun = async () => {
     setRunning(true);
+    setRunError("");
     const startedAt = Date.now();
     let output = null;
     let leads = null;
+    let piiGuardrail = null;
     try {
       if (typeof runAgentActivity === "function") {
         const res = await runAgentActivity({ activity: activeId, inputs });
@@ -385,13 +389,44 @@ export function AiStudioPage({ initialActivity = "market", onNavigate }) {
           res?.output || res?.result || res?.draft ||
           (res ? JSON.stringify(res, null, 2) : null);
         leads = res?.leads || null;
+        piiGuardrail = res?.pii_guardrail || null;
       }
       if (!output) throw new Error("backend not connected");
-    } catch {
+    } catch (err) {
+      if (err?.response?.status === 422) {
+        setRunError(extractErrorMessage(err, "Blocked by PII Guardrail."));
+        setRunning(false);
+        return;
+      }
       // Backend not connected yet — local generator keeps the full flow working.
-      const local = localGenerate(activeId, inputs);
+      const sanitizedInputs = {};
+      const counts = {};
+      for (const [k, v] of Object.entries(inputs)) {
+        if (typeof v === "string") {
+          const g = scanClientPii(v);
+          sanitizedInputs[k] = g.sanitizedText;
+          if (g.detected) {
+            for (const [et, c] of Object.entries(g.summary.entity_counts)) {
+              counts[et] = (counts[et] || 0) + c;
+            }
+          }
+        } else {
+          sanitizedInputs[k] = v;
+        }
+      }
+      const local = localGenerate(activeId, sanitizedInputs);
       output = local.output;
       leads = local.leads;
+      if (Object.keys(counts).length > 0) {
+        piiGuardrail = {
+          detected: true,
+          action: "redacted",
+          mode: "redact",
+          total: Object.values(counts).reduce((a, b) => a + b, 0),
+          entities: Object.keys(counts),
+          entity_counts: counts,
+        };
+      }
     }
     const run = {
       id: `${Date.now()}`,
@@ -399,6 +434,7 @@ export function AiStudioPage({ initialActivity = "market", onNavigate }) {
       inputs: { ...inputs },
       output,
       leads,
+      piiGuardrail,
       status: "draft",
       createdAt: new Date(startedAt).toISOString(),
       aiSeconds: Math.round((Date.now() - startedAt) / 1000),
@@ -592,6 +628,7 @@ export function AiStudioPage({ initialActivity = "market", onNavigate }) {
                 {running ? "Generating…" : "Generate draft"}
               </button>
             </div>
+            {runError && <Notice tone="danger" role="alert">{runError}</Notice>}
           </form>
         </section>
 
@@ -640,6 +677,7 @@ export function AiStudioPage({ initialActivity = "market", onNavigate }) {
               ) : (
                 <>
                   <div className="card-body space-y-4">
+                    {latestRun.piiGuardrail?.detected && <PiiGuardNotice guard={latestRun.piiGuardrail} />}
                     <Markdown>{latestRun.output}</Markdown>
 
                     {latestRun.leads?.length > 0 && (

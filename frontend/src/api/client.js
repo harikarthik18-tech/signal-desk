@@ -380,6 +380,17 @@ export async function draftOutreachEmail(payload) {
   return data;
 }
 
+// --- PII Guardrails ---
+export async function fetchGuardrailStatus() {
+  const { data } = await api.get("/api/guardrails/status");
+  return data;
+}
+
+export async function scanPiiText(text, mode) {
+  const { data } = await api.post("/api/guardrails/scan", mode ? { text, mode } : { text });
+  return data;
+}
+
 /** Gmail compose link: the founder reviews and sends the email themselves. */
 export function gmailComposeUrl({ to = "", subject = "", body = "" }) {
   const params = new URLSearchParams({ view: "cm", fs: "1", to, su: subject, body });

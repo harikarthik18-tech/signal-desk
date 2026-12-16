@@ -23,6 +23,12 @@ from app.models.knowledge import Conversation, ConversationMessage, Memory
 from app.services.ai_analyzer import _strip_markdown_fences
 from app.services.knowledge import format_memories, remember, retrieve_memories
 from app.services.integrations import discovery
+from app.services.pii_guard import (
+    guard_text,
+    merge_guard_summaries,
+    resolve_mode,
+    sanitize_value,
+)
 from app.services.tavily import tavily_search
 
 logger = get_logger(__name__)
@@ -97,6 +103,8 @@ class AssistantTurn:
     competitors: List[str] = field(default_factory=list)
     title: Optional[str] = None
     used_memories: int = 0
+    sanitized_message: str = ""
+    pii_guardrail: Optional[Dict[str, Any]] = None
 
 
 def _history(db: Session, conversation_id: int, limit: int = 12) -> List[ConversationMessage]:
@@ -149,20 +157,33 @@ async def run_turn(
 ) -> Optional[AssistantTurn]:
     """Produce the assistant reply and learn from the founder's message. None = AI unavailable."""
     cfg = settings or get_settings()
+    msg_guard = guard_text(
+        message,
+        surface="assistant_input",
+        settings=cfg,
+        allow_block=True,
+    )
+    safe_message = msg_guard.sanitized_text
+    safe_profile, profile_guard = sanitize_value(
+        profile,
+        surface="assistant_profile",
+        settings=cfg,
+        allow_block=True,
+    )
     history = _history(db, conversation.id)
-    memories = await retrieve_memories(db, user_id, message, settings=cfg)
-    profile_block = _format_profile(profile)
+    memories = await retrieve_memories(db, user_id, safe_message, settings=cfg)
+    profile_block = _format_profile(safe_profile)
     tracked = _user_db_context(db, user_id)
 
     web_results: List[Dict[str, Any]] = []
-    if _WEB_HINT.search(message):
-        query = message if len(message) > 25 else f"{message} {profile_block[:120]}"
+    if _WEB_HINT.search(safe_message):
+        query = safe_message if len(safe_message) > 25 else f"{safe_message} {profile_block[:120]}"
         web_results = await tavily_search(query, max_results=5, settings=cfg)
 
     conversations: List[Dict[str, Any]] = []
-    if _DISCOVERY_HINT.search(message):
+    if _DISCOVERY_HINT.search(safe_message):
         try:
-            found = await discovery.search_all(message[:200], settings=cfg)
+            found = await discovery.search_all(safe_message[:200], settings=cfg)
             conversations = found.get("items", [])[:8]
         except Exception:
             conversations = []
@@ -189,10 +210,10 @@ async def run_turn(
     if history:
         context.append(f"<conversation_so_far>\n{_format_history(history)}\n</conversation_so_far>")
 
-    reply_prompt = "\n\n".join(context + [f"FOUNDER: {message}"])
+    reply_prompt = "\n\n".join(context + [f"FOUNDER: {safe_message}"])
     learn_prompt = "\n\n".join(
         ([f"<recent_context>\n{_format_history(history[-4:])}\n</recent_context>"] if history else [])
-        + [f"<founder_message>\n{message}\n</founder_message>"]
+        + [f"<founder_message>\n{safe_message}\n</founder_message>"]
     )
 
     reply_task = _run_llm(system_prompt=REPLY_SYSTEM_PROMPT, user_prompt=reply_prompt, settings=cfg)
@@ -203,28 +224,65 @@ async def run_turn(
     if not reply:
         return None
 
+    reply_text = reply.strip()
+    output_guard_summary = None
+    if getattr(cfg, "pii_redact_ai_outputs", True) and resolve_mode(cfg) != "warn":
+        reply_guard = guard_text(
+            reply_text,
+            surface="assistant_output",
+            settings=cfg,
+            allow_block=False,
+        )
+        reply_text = reply_guard.sanitized_text
+        output_guard_summary = reply_guard.to_summary()
+
     learning = _parse_learning(learn_raw)
     intent = str(learning.get("intent") or "chat").strip().lower()
     intent = intent if intent in INTENTS else "chat"
+    raw_title = str(learning.get("title") or "").strip()[:120] or None
+    if raw_title and getattr(cfg, "pii_redact_ai_outputs", True) and resolve_mode(cfg) != "warn":
+        raw_title = guard_text(
+            raw_title,
+            surface="assistant_title",
+            settings=cfg,
+            allow_block=False,
+        ).sanitized_text
+
+    guard_summary = merge_guard_summaries(
+        msg_guard.to_summary(),
+        profile_guard,
+        output_guard_summary,
+    )
     turn = AssistantTurn(
-        reply=reply.strip(),
+        reply=reply_text,
         intent=intent,
-        deliverable=intent != "chat" and len(reply) > 500,
+        deliverable=intent != "chat" and len(reply_text) > 500,
         suggestions=[str(s).strip()[:80] for s in (learning.get("suggestions") or []) if str(s).strip()][:3],
         sources=[{"title": r["title"], "url": r["url"]} for r in web_results]
         + [{"title": c["title"], "url": c["url"]} for c in conversations],
-        title=str(learning.get("title") or "").strip()[:120] or None,
+        title=raw_title,
         used_memories=len(memories),
+        sanitized_message=safe_message,
+        pii_guardrail=guard_summary,
     )
 
     if learn:
         raw_updates = learning.get("profile_updates")
         if isinstance(raw_updates, dict):
-            turn.profile_updates = {
+            cleaned_updates = {
                 k: str(v).strip()[:500]
                 for k, v in raw_updates.items()
                 if k in PROFILE_KEYS and str(v or "").strip()
             }
+            if getattr(cfg, "pii_redact_ai_outputs", True) and resolve_mode(cfg) != "warn":
+                cleaned_updates, upd_summary = sanitize_value(
+                    cleaned_updates,
+                    surface="assistant_profile_updates",
+                    settings=cfg,
+                    allow_block=False,
+                )
+                turn.pii_guardrail = merge_guard_summaries(turn.pii_guardrail, upd_summary)
+            turn.profile_updates = cleaned_updates
         comps = learning.get("competitors")
         if isinstance(comps, list):
             turn.competitors = [str(c).strip()[:120] for c in comps if str(c).strip()][:8]
@@ -238,6 +296,7 @@ async def run_turn(
                 kind=str(item.get("kind") or "fact"),
                 conversation_id=conversation.id,
                 settings=cfg,
+                allow_block=False,
             )
             if mem is not None and all(m.id != mem.id for m in turn.learned):
                 turn.learned.append(mem)

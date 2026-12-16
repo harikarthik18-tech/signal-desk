@@ -17,7 +17,8 @@ import {
   sendAssistantMessage,
 } from "../api/client";
 import { Markdown } from "../components/Markdown";
-import { Notice } from "../components/ui";
+import { Notice, PiiGuardNotice } from "../components/ui";
+import { formatGuardCounts, scanClientPii } from "../lib/piiGuard";
 import {
   applyLearnedProfile,
   estimatedMinutesFor,
@@ -279,6 +280,7 @@ export function AssistantPage({ conversationId = null, initialMessage = "", onCo
   );
 
   const lastAssistantId = [...messages].reverse().find((m) => m.role === "assistant")?.id;
+  const livePii = useMemo(() => scanClientPii(input), [input]);
 
   // Insert date dividers between days.
   const rows = [];
@@ -461,6 +463,11 @@ export function AssistantPage({ conversationId = null, initialMessage = "", onCo
             Enter to send · Shift+Enter for a new line ·{" "}
             {learning ? "I remember durable facts; review them in the Knowledge Hub." : "Learning is paused for this device."}
           </p>
+          {livePii.detected && (
+            <p role="status" className="mt-1.5 px-1 text-xs font-medium text-warning">
+              PII Guardrail: detected {formatGuardCounts(livePii.summary)} — sensitive details will be masked before AI processing.
+            </p>
+          )}
         </form>
       </section>
     </div>
@@ -486,7 +493,7 @@ function AssistantMessage({
 
   return (
     <li className="space-y-3">
-      <div className="flex items-center gap-2 text-xs font-medium text-fg-subtle">
+      <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-fg-subtle">
         <span
           aria-hidden="true"
           className="flex h-5 w-5 items-center justify-center rounded-sm bg-accent text-[10px] font-semibold text-on-accent"
@@ -495,7 +502,10 @@ function AssistantMessage({
         </span>
         SignalDesk
         {meta.used_memories > 0 && <span className="font-normal">· used {meta.used_memories} things it knows about you</span>}
+        {meta.pii_guardrail?.detected && <PiiGuardNotice guard={meta.pii_guardrail} compact />}
       </div>
+
+      {meta.pii_guardrail?.detected && <PiiGuardNotice guard={meta.pii_guardrail} />}
 
       <Markdown className="markdown-plain">{msg.content}</Markdown>
 

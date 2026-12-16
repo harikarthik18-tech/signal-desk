@@ -9,6 +9,7 @@ import httpx
 
 from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
+from app.services.pii_guard import guard_text
 
 logger = get_logger(__name__)
 _pending: set = set()
@@ -25,6 +26,9 @@ def build_batch(
 ) -> Dict[str, Any]:
     trace_id = str(uuid.uuid4())
     now = ended.isoformat()
+    safe_sys = guard_text(system_prompt[:4000], surface="langfuse", allow_block=False).sanitized_text
+    safe_user = guard_text(user_prompt[:8000], surface="langfuse", allow_block=False).sanitized_text
+    safe_out = guard_text((output or "")[:8000], surface="langfuse", allow_block=False).sanitized_text
     return {
         "batch": [
             {"id": str(uuid.uuid4()), "type": "trace-create", "timestamp": now,
@@ -32,9 +36,9 @@ def build_batch(
             {"id": str(uuid.uuid4()), "type": "generation-create", "timestamp": now,
              "body": {
                  "id": str(uuid.uuid4()), "traceId": trace_id, "name": name, "model": model,
-                 "input": [{"role": "system", "content": system_prompt[:4000]},
-                           {"role": "user", "content": user_prompt[:8000]}],
-                 "output": (output or "")[:8000],
+                 "input": [{"role": "system", "content": safe_sys},
+                           {"role": "user", "content": safe_user}],
+                 "output": safe_out,
                  "startTime": started.isoformat(), "endTime": now,
                  "level": "DEFAULT" if output else "ERROR",
                  "metadata": metadata or {},

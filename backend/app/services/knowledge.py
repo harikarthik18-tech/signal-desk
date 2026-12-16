@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.models.knowledge import Memory
 from app.services.embeddings import cosine, embed_text
+from app.services.pii_guard import guard_text
 
 MEMORY_KINDS = ("profile", "goal", "preference", "competitor", "customer", "decision", "insight", "fact")
 
@@ -152,10 +153,15 @@ async def remember(
     conversation_id: Optional[int] = None,
     pinned: bool = False,
     settings: Optional[Settings] = None,
+    allow_block: bool = False,
 ) -> Optional[Memory]:
     """Store a fact, or update the closest existing fact if it says the same thing."""
     cfg = settings or get_settings()
-    text = re.sub(r"\s+", " ", (content or "")).strip()[:500]
+    raw_text = re.sub(r"\s+", " ", (content or "")).strip()[:500]
+    if len(raw_text) < 4:
+        return None
+    guard = guard_text(raw_text, surface="knowledge_memory", settings=cfg, allow_block=allow_block)
+    text = re.sub(r"\s+", " ", guard.sanitized_text).strip()[:500]
     if len(text) < 4:
         return None
     kind = _normalise_kind(kind)

@@ -39,4 +39,5 @@ async def research_chat(
             )
             for src in result.sources
         ],
+        pii_guardrail=result.pii_guardrail,
     )

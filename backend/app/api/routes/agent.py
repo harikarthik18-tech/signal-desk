@@ -22,6 +22,12 @@ from app.services.ai_analyzer import (
 )
 from app.services.extractor import extract_readable_text
 from app.services.integrations import langfuse
+from app.services.pii_guard import (
+    guard_text,
+    merge_guard_summaries,
+    resolve_mode,
+    sanitize_value,
+)
 from app.services.tavily import tavily_search
 from app.services.url_guard import validate_public_url
 
@@ -171,7 +177,13 @@ async def run_agent_activity_endpoint(
         )
 
     settings = get_settings()
-    inputs = payload.inputs or {}
+    raw_inputs = payload.inputs or {}
+    inputs, input_guard = sanitize_value(
+        raw_inputs,
+        surface="agent_run_input",
+        settings=settings,
+        allow_block=True,
+    )
     query = _build_search_query(activity, inputs)
     web_results = await tavily_search(query, max_results=5, settings=settings) if query else []
     db_context = _user_db_context(db, current_user.id)
@@ -209,11 +221,24 @@ async def run_agent_activity_endpoint(
             try:
                 parsed = json.loads(_strip_markdown_fences(raw))
                 if isinstance(parsed, dict) and isinstance(parsed.get("output"), str):
+                    out_text = parsed["output"]
+                    out_leads = parsed.get("leads") if isinstance(parsed.get("leads"), list) else None
+                    out_guard = None
+                    leads_guard = None
+                    if getattr(settings, "pii_redact_ai_outputs", True) and resolve_mode(settings) != "warn":
+                        og = guard_text(out_text, surface="agent_run_output", settings=settings, allow_block=False)
+                        out_text = og.sanitized_text
+                        out_guard = og.to_summary()
+                        if out_leads is not None:
+                            out_leads, leads_guard = sanitize_value(
+                                out_leads, surface="agent_run_leads", settings=settings, allow_block=False
+                            )
                     return {
                         "activity": activity,
-                        "output": parsed["output"],
-                        "leads": parsed.get("leads") if isinstance(parsed.get("leads"), list) else None,
+                        "output": out_text,
+                        "leads": out_leads,
                         "sources": web_results,
+                        "pii_guardrail": merge_guard_summaries(input_guard, out_guard, leads_guard),
                     }
             except Exception:
                 pass
@@ -246,11 +271,19 @@ async def run_agent_activity_endpoint(
             detail="AI provider unavailable for agent activity.",
         )
 
+    cleaned_output = output_text.strip()
+    out_guard = None
+    if getattr(settings, "pii_redact_ai_outputs", True) and resolve_mode(settings) != "warn":
+        og = guard_text(cleaned_output, surface="agent_run_output", settings=settings, allow_block=False)
+        cleaned_output = og.sanitized_text
+        out_guard = og.to_summary()
+
     return {
         "activity": activity,
-        "output": output_text.strip(),
+        "output": cleaned_output,
         "leads": None,
         "sources": web_results,
+        "pii_guardrail": merge_guard_summaries(input_guard, out_guard),
     }
 
 
@@ -294,7 +327,16 @@ async def onboard_startup_endpoint(
             detail="Provide a website or startup description.",
         )
 
+    desc_g = guard_text(desc, surface="onboard_input", settings=settings, allow_block=True)
+    cust_g = guard_text(customer, surface="onboard_input", settings=settings, allow_block=True)
+    comp_g = guard_text(named_competitors, surface="onboard_input", settings=settings, allow_block=True)
+    desc = desc_g.sanitized_text
+    customer = cust_g.sanitized_text
+    named_competitors = comp_g.sanitized_text
+
     site_text = await _fetch_site_text(site, settings) if site else ""
+    site_g = guard_text(site_text, surface="onboard_site", settings=settings, allow_block=False)
+    site_text = site_g.sanitized_text
     query_parts = [site or desc, customer, named_competitors, "competitors pricing"]
     query = " ".join(p for p in query_parts if p).strip()
     web_results = await tavily_search(query, max_results=5, settings=settings) if query else []
@@ -390,6 +432,9 @@ async def onboard_startup_endpoint(
         "competitors": competitors,
         "sources": web_results,
         "used_website": bool(site),
+        "pii_guardrail": merge_guard_summaries(
+            desc_g.to_summary(), cust_g.to_summary(), comp_g.to_summary(), site_g.to_summary()
+        ),
     }
 
 
@@ -492,10 +537,18 @@ async def onboard_startup(
         )
 
     settings = get_settings()
+    desc_g = guard_text(description, surface="onboard_input", settings=settings, allow_block=True)
+    cust_g = guard_text(payload.customer.strip(), surface="onboard_input", settings=settings, allow_block=True)
+    comp_g = guard_text(payload.competitors.strip(), surface="onboard_input", settings=settings, allow_block=True)
+    description = desc_g.sanitized_text
+    safe_customer = cust_g.sanitized_text
+    safe_competitors = comp_g.sanitized_text
     site_text = await _fetch_site_text(website, settings) if website else ""
+    site_g = guard_text(site_text, surface="onboard_site", settings=settings, allow_block=False)
+    site_text = site_g.sanitized_text
 
     query_basis = description or site_text[:200] or website
-    search_query = f"{query_basis} {payload.customer} competitors alternatives".strip()
+    search_query = f"{query_basis} {safe_customer} competitors alternatives".strip()
     web_results = await tavily_search(search_query, max_results=6, settings=settings)
     web_block = "\n".join(
         f"- {r['title']} ({r['url']}): {r['content'][:300]}" for r in web_results
@@ -513,8 +566,14 @@ async def onboard_startup(
         f"stage must be one of: {', '.join(_STAGES)}. "
         "Only list competitors that are real companies; use their official homepage URL if known, else empty."
     )
+    safe_payload = {
+        "website": website,
+        "description": description,
+        "customer": safe_customer,
+        "competitors": safe_competitors,
+    }
     parts = [
-        f"Founder inputs: {json.dumps(payload.model_dump(), ensure_ascii=False)}",
+        f"Founder inputs: {json.dumps(safe_payload, ensure_ascii=False)}",
     ]
     if site_text:
         parts.append(f"<website_text>\n{site_text}\n</website_text>")
@@ -564,4 +623,7 @@ async def onboard_startup(
         "competitors": competitors[:8],
         "sources": [{"title": r["title"], "url": r["url"]} for r in web_results],
         "used_website": bool(site_text),
+        "pii_guardrail": merge_guard_summaries(
+            desc_g.to_summary(), cust_g.to_summary(), comp_g.to_summary(), site_g.to_summary()
+        ),
     }
