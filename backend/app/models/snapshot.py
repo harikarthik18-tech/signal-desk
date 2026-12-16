@@ -27,6 +27,8 @@ class Snapshot(Base):
     http_status: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     fetch_method: Mapped[str] = mapped_column(String(32), default="httpx", nullable=False)
     storage_key: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
+    screenshot_path: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
+    screenshot_hash: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     fetched_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

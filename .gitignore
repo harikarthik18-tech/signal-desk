@@ -20,3 +20,7 @@ frontend/dist/
 # Logs & artifacts
 *.log
 .DS_Store
+storage/
+backend/storage/
+backups/
+infra/nginx/certs/
