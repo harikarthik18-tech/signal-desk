@@ -9,6 +9,10 @@ venv/
 
 # Environment & local databases
 .env
+.env.local
+.env.*.local
+frontend/.env.local
+frontend/.env.production.local
 *.db
 *.sqlite
 *.sqlite3
@@ -20,3 +24,7 @@ frontend/dist/
 # Logs & artifacts
 *.log
 .DS_Store
+storage/
+backend/storage/
+backups/
+infra/nginx/certs/

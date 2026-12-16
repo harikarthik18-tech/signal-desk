@@ -71,6 +71,24 @@ def login_user(
     return TokenResponse(access_token=token, user=UserResponse.model_validate(user))
 
 
+@router.post("/refresh", response_model=TokenResponse)
+def refresh_token(
+    current_user: User = Depends(get_current_user),
+) -> TokenResponse:
+    """Issue a new access token for a valid (non-expired) Bearer token.
+
+    Authentication goes through ``get_current_user``, which rejects
+    missing, malformed, and expired tokens with 401, so only a still
+    valid token can be refreshed. Response shape matches login.
+    """
+    token = create_access_token(subject=str(current_user.id))
+    logger.info("Access token refreshed", extra={"user_id": current_user.id})
+    return TokenResponse(
+        access_token=token,
+        user=UserResponse.model_validate(current_user),
+    )
+
+
 @router.get("/me", response_model=UserResponse)
 def read_current_user(current_user: User = Depends(get_current_user)) -> UserResponse:
     """Return the authenticated user's profile."""

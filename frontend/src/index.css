@@ -1,0 +1,381 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "tailwindcss";
+
+/* ==========================================================================
+   SignalDesk design tokens
+   --------------------------------------------------------------------------
+   Monochrome UI: black, white and a single grey ramp. Green / amber / red are
+   reserved for status and are always paired with a text label or an icon.
+   All text pairs below meet WCAG AA (4.5:1) on both `surface` and `canvas`.
+   ========================================================================== */
+@theme {
+  /* Typefaces */
+  --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas,
+    monospace;
+
+  /* Neutrals */
+  --color-canvas: #fafafa; /* app background */
+  --color-surface: #ffffff; /* cards, inputs, sidebar */
+  --color-subtle: #f4f4f5; /* hover fills, table heads, insets */
+  --color-muted: #e4e4e7; /* skeletons, pressed fills */
+  --color-line: #e4e4e7; /* default 1px border */
+  --color-line-strong: #d4d4d8; /* input + control borders */
+  --color-fg: #18181b; /* primary text            16.9:1 */
+  --color-fg-muted: #52525b; /* secondary text           7.7:1 */
+  --color-fg-subtle: #71717a; /* tertiary text, hints     4.8:1 */
+  --color-accent: #18181b; /* primary action */
+  --color-accent-hover: #3f3f46;
+  --color-accent-active: #000000;
+  --color-on-accent: #ffffff;
+
+  /* Status: text / background / border */
+  --color-success: #15803d; /* 5.0:1 */
+  --color-success-bg: #f0fdf4;
+  --color-success-line: #bbf7d0;
+  --color-warning: #b45309; /* 5.0:1 */
+  --color-warning-bg: #fffbeb;
+  --color-warning-line: #fde68a;
+  --color-danger: #b91c1c; /* 6.5:1 */
+  --color-danger-bg: #fef2f2;
+  --color-danger-line: #fecaca;
+
+  /* Chart series (greys only, separated by stroke style) */
+  --color-chart-1: #18181b;
+  --color-chart-2: #a1a1aa;
+  --color-chart-grid: #e4e4e7;
+
+  /* Type scale: 12 / 13 / 14 / 16 / 20 / 24 / 32 / 40 */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.375rem;
+  --text-lg: 1rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 2.5rem;
+  --text-4xl: 2.5rem;
+  --text-4xl--line-height: 3rem;
+
+  /* Three weights only: 400 / 500 / 600 */
+  --font-weight-bold: 600;
+  --font-weight-extrabold: 600;
+  --font-weight-black: 600;
+
+  /* Small radii */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
+  --radius-2xl: 8px;
+  --radius-3xl: 8px;
+
+  /* Minimal elevation, used only for floating menus */
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.04);
+  --shadow-md: 0 1px 2px 0 rgb(0 0 0 / 0.04);
+  --shadow-lg: 0 4px 12px -2px rgb(0 0 0 / 0.08);
+  --shadow-xl: 0 4px 12px -2px rgb(0 0 0 / 0.08);
+  --shadow-2xl: 0 4px 12px -2px rgb(0 0 0 / 0.08);
+}
+
+@layer base {
+  html {
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-base text-fg antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  code,
+  kbd,
+  pre,
+  samp {
+    @apply font-mono;
+  }
+
+  ::selection {
+    @apply bg-fg text-on-accent;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-accent);
+  }
+
+  /* One visible focus style for every interactive element */
+  :focus-visible {
+    outline: 2px solid var(--color-fg);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* ==========================================================================
+   Components
+   ========================================================================== */
+@layer components {
+  /* ---- Page scaffolding ------------------------------------------------- */
+  .page {
+    @apply mx-auto w-full max-w-6xl space-y-6;
+  }
+  .page-title {
+    @apply text-xl font-semibold tracking-tight text-fg sm:text-2xl;
+  }
+  .page-desc {
+    @apply mt-1 max-w-2xl text-base text-fg-muted;
+  }
+  .section-title {
+    @apply text-lg font-semibold text-fg;
+  }
+  .section-desc {
+    @apply mt-0.5 text-sm text-fg-muted;
+  }
+  .eyebrow {
+    @apply text-xs font-medium text-fg-subtle;
+  }
+
+  /* ---- Surfaces --------------------------------------------------------- */
+  .card {
+    @apply rounded-lg border border-line bg-surface;
+  }
+  .card-header {
+    @apply flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6 sm:py-4;
+  }
+  .card-body {
+    @apply p-4 sm:p-6;
+  }
+  .card-footer {
+    @apply flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 sm:px-6;
+  }
+  .inset {
+    @apply rounded-md bg-subtle p-3;
+  }
+
+  /* ---- Buttons ---------------------------------------------------------- */
+  .btn {
+    @apply inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md border px-3.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 select-none;
+    @apply disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn svg {
+    @apply h-4 w-4 shrink-0;
+  }
+  .btn-primary {
+    @apply border-accent bg-accent text-on-accent hover:border-accent-hover hover:bg-accent-hover active:bg-accent-active;
+    @apply disabled:hover:border-accent disabled:hover:bg-accent;
+  }
+  .btn-secondary {
+    @apply border-line-strong bg-surface text-fg hover:bg-subtle active:bg-muted;
+    @apply disabled:hover:bg-surface;
+  }
+  .btn-ghost {
+    @apply border-transparent bg-transparent text-fg-muted hover:bg-subtle hover:text-fg active:bg-muted;
+    @apply disabled:hover:bg-transparent;
+  }
+  .btn-danger {
+    @apply border-danger-line bg-surface text-danger hover:bg-danger-bg active:bg-danger-line;
+    @apply disabled:hover:bg-surface;
+  }
+  .btn-sm {
+    @apply h-8 gap-1.5 px-2.5 text-xs;
+  }
+  .btn-sm svg {
+    @apply h-3.5 w-3.5;
+  }
+  .btn-icon {
+    @apply w-9 px-0;
+  }
+  .btn-sm.btn-icon {
+    @apply w-8 px-0;
+  }
+  .btn-block {
+    @apply w-full;
+  }
+
+  .link {
+    @apply cursor-pointer font-medium text-fg underline decoration-line-strong underline-offset-2 transition-colors hover:decoration-fg;
+  }
+
+  /* ---- Form controls ---------------------------------------------------- */
+  .field-label {
+    @apply mb-1.5 block text-sm font-medium text-fg;
+  }
+  .field-hint {
+    @apply mt-1.5 text-xs text-fg-subtle;
+  }
+  .field-error {
+    @apply mt-1.5 flex items-center gap-1.5 text-xs font-medium text-danger;
+  }
+  .input,
+  .select,
+  .textarea {
+    @apply block w-full rounded-md border border-line-strong bg-surface px-3 text-base text-fg transition-colors placeholder:text-fg-subtle;
+    @apply hover:border-fg-subtle focus:border-fg focus:outline-none focus-visible:outline-none;
+    @apply disabled:cursor-not-allowed disabled:bg-subtle disabled:text-fg-subtle;
+  }
+  .input:focus,
+  .select:focus,
+  .textarea:focus {
+    box-shadow: 0 0 0 1px var(--color-fg);
+  }
+  .input,
+  .select {
+    @apply h-9;
+  }
+  .textarea {
+    @apply py-2 leading-relaxed;
+  }
+  .input-sm {
+    @apply h-8 text-sm;
+  }
+  .select {
+    @apply cursor-pointer appearance-none pr-8;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2352525b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+    background-position: right 0.625rem center;
+    background-repeat: no-repeat;
+    background-size: 1rem;
+  }
+  .checkbox {
+    @apply h-4 w-4 shrink-0 cursor-pointer rounded-sm border-line-strong;
+  }
+
+  /* ---- Badges ----------------------------------------------------------- */
+  .badge {
+    @apply inline-flex h-5 shrink-0 items-center gap-1 rounded-sm border border-line bg-subtle px-1.5 text-xs font-medium whitespace-nowrap text-fg-muted;
+  }
+  .badge svg {
+    @apply h-3 w-3 shrink-0;
+  }
+  .badge-success {
+    @apply border-success-line bg-success-bg text-success;
+  }
+  .badge-warning {
+    @apply border-warning-line bg-warning-bg text-warning;
+  }
+  .badge-danger {
+    @apply border-danger-line bg-danger-bg text-danger;
+  }
+  .badge-solid {
+    @apply border-accent bg-accent text-on-accent;
+  }
+  .badge-outline {
+    @apply bg-surface;
+  }
+  .count {
+    @apply inline-flex h-5 min-w-5 items-center justify-center rounded-sm bg-accent px-1 text-xs font-medium text-on-accent tabular-nums;
+  }
+
+  /* ---- Notices ---------------------------------------------------------- */
+  .notice {
+    @apply flex items-start gap-2.5 rounded-md border border-line bg-surface px-4 py-3 text-sm text-fg;
+  }
+  .notice > svg {
+    @apply mt-0.5 h-4 w-4 shrink-0;
+  }
+  .notice-success {
+    @apply border-success-line bg-success-bg text-success;
+  }
+  .notice-warning {
+    @apply border-warning-line bg-warning-bg text-warning;
+  }
+  .notice-danger {
+    @apply border-danger-line bg-danger-bg text-danger;
+  }
+
+  /* ---- Tables ----------------------------------------------------------- */
+  .table {
+    @apply w-full border-collapse text-left text-sm;
+  }
+  .table th {
+    @apply border-b border-line bg-subtle px-4 py-2.5 text-xs font-medium whitespace-nowrap text-fg-muted;
+  }
+  .table td {
+    @apply border-b border-line px-4 py-3 align-top text-fg;
+  }
+  .table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+  .table tbody tr {
+    @apply transition-colors hover:bg-canvas;
+  }
+
+  /* ---- Lists ------------------------------------------------------------ */
+  .list {
+    @apply divide-y divide-line;
+  }
+  .list-row {
+    @apply px-4 py-3 sm:px-6;
+  }
+
+  /* ---- Quote / code ----------------------------------------------------- */
+  .quote {
+    @apply border-l-2 border-fg bg-subtle py-2 pr-3 pl-3 text-sm text-fg;
+  }
+  .code-block {
+    @apply overflow-x-auto rounded-md border border-line bg-subtle p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-fg;
+  }
+  .prose-block {
+    @apply rounded-md border border-line bg-canvas p-4 font-sans text-base leading-relaxed break-words whitespace-pre-wrap text-fg;
+  }
+
+  /* ---- Rendered Markdown (agent output) --------------------------------- */
+  .markdown {
+    @apply rounded-md border border-line bg-surface p-4 text-base leading-relaxed break-words text-fg;
+  }
+  .markdown-plain {
+    @apply rounded-none border-0 bg-transparent p-0;
+  }
+  .markdown > :first-child { @apply mt-0; }
+  .markdown > :last-child { @apply mb-0; }
+  .markdown h1 { @apply mt-6 mb-3 text-xl font-semibold; }
+  .markdown h2 { @apply mt-6 mb-3 border-b border-line pb-1.5 text-lg font-semibold; }
+  .markdown h3 { @apply mt-5 mb-2 text-base font-semibold; }
+  .markdown h4, .markdown h5, .markdown h6 { @apply mt-4 mb-2 text-sm font-semibold; }
+  .markdown p { @apply my-3; }
+  .markdown ul { @apply my-3 list-disc space-y-1 pl-6; }
+  .markdown ol { @apply my-3 list-decimal space-y-1 pl-6; }
+  .markdown li > ul, .markdown li > ol { @apply my-1; }
+  .markdown strong { @apply font-semibold; }
+  .markdown a { @apply break-all text-fg underline underline-offset-2 hover:text-fg-muted; }
+  .markdown hr { @apply my-6 border-line; }
+  .markdown blockquote { @apply my-3 border-l-2 border-line-strong pl-4 text-fg-muted; }
+  .markdown code { @apply rounded bg-subtle px-1 py-0.5 font-mono text-sm; }
+  .markdown pre { @apply my-3 overflow-x-auto rounded-md bg-subtle p-3; }
+  .markdown pre code { @apply bg-transparent p-0; }
+  .markdown-table { @apply my-4 overflow-x-auto rounded-md border border-line; }
+  .markdown table { @apply w-full border-collapse text-sm; }
+  .markdown th { @apply border-b border-line bg-canvas px-3 py-2 text-left align-bottom font-medium; }
+  .markdown td { @apply border-b border-line px-3 py-2 align-top; }
+  .markdown tr:last-child td { @apply border-b-0; }
+
+  /* ---- Loading ---------------------------------------------------------- */
+  .skeleton {
+    @apply animate-pulse rounded-md bg-muted;
+  }
+}

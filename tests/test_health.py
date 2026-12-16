@@ -1,13 +1,15 @@
 import json
 import logging
+import os
 from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import inspect
 
 from app.core.logging import JsonFormatter
+from app.db.session import build_engine
 
 
 def test_root_and_health_endpoint(client: TestClient) -> None:
@@ -45,41 +47,52 @@ def test_json_log_formatter_emits_valid_json() -> None:
     assert "timestamp" in parsed
 
 
-def test_alembic_initial_migration_upgrade_and_downgrade(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_alembic_initial_migration_upgrade_and_downgrade(monkeypatch) -> None:
     backend_dir = Path(__file__).resolve().parent.parent / "backend"
-    db_file = tmp_path / "alembic_check.db"
-    db_url = f"sqlite:///{db_file}"
+    db_url = os.environ["DATABASE_URL"]
+    assert not db_url.lower().startswith("sqlite")
 
     monkeypatch.setenv("DATABASE_URL", db_url)
     from app.core.config import get_settings
 
     get_settings.cache_clear()
+    alembic_cfg = Config(str(backend_dir / "alembic.ini"))
+    alembic_cfg.set_main_option("script_location", str(backend_dir / "alembic"))
+
+    expected = {
+        "users",
+        "competitors",
+        "tracked_pages",
+        "snapshots",
+        "changes",
+        "insights",
+        "reviews",
+        "reports",
+        "dead_letter_jobs",
+    }
+
     try:
-        alembic_cfg = Config(str(backend_dir / "alembic.ini"))
-        alembic_cfg.set_main_option("script_location", str(backend_dir / "alembic"))
+        # Start cleanly from base (including alembic_version) so pre-created tables don't conflict
+        from sqlalchemy import text
+        from app.db.base import Base
+
+        temp_engine = build_engine(db_url)
+        Base.metadata.drop_all(bind=temp_engine)
+        with temp_engine.begin() as conn:
+            conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
+        temp_engine.dispose()
 
         command.upgrade(alembic_cfg, "head")
-        engine = create_engine(db_url)
+        engine = build_engine(db_url)
         tables = set(inspect(engine).get_table_names())
-        expected = {
-            "users",
-            "competitors",
-            "tracked_pages",
-            "snapshots",
-            "changes",
-            "insights",
-            "reviews",
-            "reports",
-        }
         assert expected.issubset(tables)
         engine.dispose()
 
         command.downgrade(alembic_cfg, "base")
-        engine = create_engine(db_url)
+        engine = build_engine(db_url)
         remaining = set(inspect(engine).get_table_names())
         assert expected.isdisjoint(remaining)
         engine.dispose()
     finally:
+        command.upgrade(alembic_cfg, "head")
         get_settings.cache_clear()

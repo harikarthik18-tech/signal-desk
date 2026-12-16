@@ -1,10 +1,11 @@
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import create_engine, pool
 
 from app.core.config import get_settings
 from app.db.base import Base
+from app.db.session import normalize_database_url
 import app.models  # noqa: F401 - register all ORM models on Base.metadata
 
 config = context.config
@@ -23,13 +24,13 @@ def get_database_url() -> str:
 
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode."""
-    url = get_database_url()
+    url, _ = normalize_database_url(get_database_url())
     context.configure(
         url=url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
-        render_as_batch=url.startswith("sqlite"),
+        render_as_batch=False,
     )
 
     with context.begin_transaction():
@@ -38,13 +39,10 @@ def run_migrations_offline() -> None:
 
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode."""
-    section = config.get_section(config.config_ini_section, {})
-    url = get_database_url()
-    section["sqlalchemy.url"] = url
-
-    connectable = engine_from_config(
-        section,
-        prefix="sqlalchemy.",
+    url, connect_args = normalize_database_url(get_database_url())
+    connectable = create_engine(
+        url,
+        connect_args=connect_args,
         poolclass=pool.NullPool,
     )
 
@@ -52,7 +50,7 @@ def run_migrations_online() -> None:
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
-            render_as_batch=url.startswith("sqlite"),
+            render_as_batch=False,
         )
 
         with context.begin_transaction():
