@@ -3,8 +3,10 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
-  Bell,
+  Bot,
   CalendarDays,
+  Clock,
+  Lightbulb,
   ExternalLink,
   Link2,
   Play,
@@ -41,6 +43,12 @@ import {
   updateAlertPreferences,
 } from "../api/client";
 import { ErrorBanner, LoadingState } from "../components/StateViews";
+import {
+  computeTimeSaved,
+  loadCustomerInsights,
+  loadOpportunities,
+  loadRuns,
+} from "../lib/researchStore";
 
 const cardClass =
   "rounded-2xl border border-[#ecdcc8] bg-white/85 shadow-sm backdrop-blur-sm";
@@ -253,34 +261,61 @@ export function DashboardPage({ onNavigate }) {
   const activity = (data?.activity || []).slice(-rangeDays);
   const hasActivity = activity.some((p) => p.changes > 0 || p.snapshots > 0);
 
+  const localRuns = loadRuns();
+  const timeSaved = computeTimeSaved(localRuns);
+  const customerProblems = loadCustomerInsights().reduce(
+    (sum, a) => sum + (a.problemsCount || 0),
+    0
+  );
+  const opportunitiesCount = loadOpportunities().filter((o) => o.status !== "rejected").length;
+
+  // Spec dashboard statistics — every value comes from API counts or
+  // measured local records; nothing is hardcoded.
   const stats = [
     {
-      label: "Competitors",
+      label: "Research Projects",
+      value: localRuns.length,
+      sub: "agent runs on this device",
+      icon: Bot,
+      tab: "agent",
+    },
+    {
+      label: "Competitors Analyzed",
       value: counts.competitors_count,
-      sub: "tracked in your workspace",
+      sub: `${counts.tracked_pages_count} tracked URLs monitored`,
       icon: Trophy,
       tab: "competitors",
     },
     {
-      label: "Tracked URLs",
-      value: counts.tracked_pages_count,
-      sub: "public pages monitored",
+      label: "Customer Problems",
+      value: customerProblems,
+      sub: "themes from your feedback analyses",
       icon: Link2,
-      tab: "competitors",
+      tab: "customers",
     },
     {
-      label: "Pending Reviews",
+      label: "Opportunities Found",
+      value: opportunitiesCount,
+      sub: "saved, not rejected",
+      icon: Lightbulb,
+      tab: "opportunities",
+    },
+    {
+      label: "Time Saved",
+      value: `${timeSaved.savedMinutes} min`,
+      sub:
+        timeSaved.measuredRuns > 0
+          ? `measured from ${timeSaved.measuredRuns} reviewed run(s) · est. ${timeSaved.estimatedMinutes} min manual`
+          : "complete a reviewed agent run to measure",
+      icon: Clock,
+      tab: "agent",
+    },
+    {
+      label: "Pending Human Reviews",
       value: counts.pending_reviews_count,
       sub: "awaiting your review",
       icon: Star,
       tab: "reviews",
-    },
-    {
-      label: "Approved Findings",
-      value: counts.approved_count,
-      sub: "findings approved",
-      icon: Bell,
-      tab: "reports",
     },
   ];
 
@@ -349,7 +384,7 @@ export function DashboardPage({ onNavigate }) {
       )}
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">
         {stats.map((stat) => {
           const Icon = stat.icon;
           return (
@@ -380,6 +415,26 @@ export function DashboardPage({ onNavigate }) {
             </div>
           );
         })}
+      </div>
+
+      {/* Quick actions */}
+      <div className="flex flex-wrap gap-2.5">
+        {[
+          { label: "Start New Research", tab: "agent" },
+          { label: "Analyze Competitors", tab: "competitors" },
+          { label: "Discover Opportunities", tab: "opportunities" },
+          { label: "View Reports", tab: "reports" },
+        ].map((action) => (
+          <button
+            key={action.label}
+            type="button"
+            onClick={() => onNavigate(action.tab)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#ddc9ae] bg-white/85 px-4 py-2 text-xs font-bold text-[#3d2c1c] shadow-sm transition hover:border-[#67132b] hover:text-[#67132b]"
+          >
+            {action.label}
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        ))}
       </div>
 
       {/* Activity Chart & Warnings */}

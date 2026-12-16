@@ -37,5 +37,13 @@
 - Alert digest: per-user webhook + enable flag (migration 0007), weekly Celery digest of high-importance findings via webhook/SMTP (env-configured), preview/send-now/preferences endpoints, dashboard digest card.
 - Verified: 59 backend pytest (incl. 5 new advanced-feature tests) + 4 frontend Vitest passing, migrations 0005–0007 chain clean single head. Docker/prod-stack live run intentionally skipped per user instruction.
 
+## Startup Intelligence Platform adaptation (frontend-first)
+- Sidebar rebuilt to spec groups (MAIN/WORKSPACE/PREFERENCES/SUPPORT) with all 13 items working, desktop collapse/expand, mobile slide-out drawer, notifications dropdown (pending reviews + agent drafts).
+- New pages: AI Research Agent (10-step workflow, stop/retry, prefilled from Startup Profile), Customer Insights (paste/CSV feedback → themes, sentiment, feature requests, personas, evidence examples), Opportunity Discovery (suggestions from approved findings + customer themes, save/investigate/reject with evidence + uncertainty), Saved Research (search, notes, remove), My Startup Profile, Settings (account, password validation, AI provider/model info, notification prefs, baseline minutes, JSON export, delete local data), Help & Support (guides + FAQ).
+- Dashboard stats now follow the spec (Research Projects, Competitors Analyzed, Customer Problems, Opportunities Found, Time Saved, Pending Human Reviews) — all from API counts or measured local records; time-saved uses measured AI+review seconds vs configurable estimated baseline, reported separately.
+- Human Review Center: reject now requires a reason (sent as notes), plus Request More Research / Mark for Verification actions (persisted), confidence + limitations display when present.
+- Frontend-first: new modules try future backend endpoints and fall back to local generators/storage (researchStore.js), so the full flow works before the extra backend endpoints are added. Existing stack retained (React JS, tab routing, free self-hosted Ollama models) rather than a TS/Router/Groq rewrite.
+- Verified: 7 frontend Vitest passing, `vite build` clean. Backend unchanged this round (59 pytest still passing from previous commit).
+
 ## Environment Note
 - `docker` is not installed on this host, so container startup (`docker-compose.prod.yml`) was validated via YAML schema/service checks rather than live Docker container execution on this machine; backup/restore roundtrip, Redis fallback, S3 archival, and `/metrics` were executed and verified locally.

@@ -3,12 +3,15 @@ import {
   Check,
   CheckCircle2,
   ExternalLink,
+  Eye,
   Pencil,
   Quote,
   RefreshCw,
+  Repeat,
   ShieldAlert,
   X,
 } from "lucide-react";
+import { KEYS, readJson, writeJson } from "../lib/researchStore";
 import {
   decideReview,
   extractErrorMessage,
@@ -31,6 +34,16 @@ export function ReviewQueuePage({ onReviewed }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyInsightId, setBusyInsightId] = useState(null);
+
+  const [rejectingId, setRejectingId] = useState(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [extras, setExtras] = useState(() => readJson(KEYS.reviewExtras, {}));
+
+  const setExtra = (insightId, status) => {
+    const next = { ...extras, [insightId]: { status, at: new Date().toISOString() } };
+    setExtras(next);
+    writeJson(KEYS.reviewExtras, next);
+  };
 
   // Edit mode state
   const [editingId, setEditingId] = useState(null);
@@ -81,7 +94,7 @@ export function ReviewQueuePage({ onReviewed }) {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold font-display-serif text-[#5c1126] sm:text-2xl">Review Queue</h1>
+          <h1 className="text-xl font-bold font-display-serif text-[#5c1126] sm:text-2xl">Human Review Center</h1>
           <p className="text-sm text-[#6b5844]">
             Verify evidence quotes and approve, edit, or reject findings before reporting.
           </p>
@@ -155,15 +168,15 @@ export function ReviewQueuePage({ onReviewed }) {
                         </span>
                       )}
                       {item.importance && (
-                        <span className="rounded bg-purple-500/20 px-2 py-0.5 text-[11px] uppercase text-purple-300">
+                        <span className="rounded bg-purple-100 px-2 py-0.5 text-[11px] uppercase text-purple-700">
                           {item.importance}
                         </span>
                       )}
                       <span
                         className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium ${
                           item.is_verified
-                            ? "bg-emerald-500/20 text-emerald-300"
-                            : "bg-amber-500/20 text-amber-300"
+                            ? "bg-emerald-100 text-emerald-700"
+                            : "bg-amber-100 text-amber-700"
                         }`}
                       >
                         {item.is_verified ? (
@@ -176,6 +189,18 @@ export function ReviewQueuePage({ onReviewed }) {
                       {item.analysis_status !== "analyzed" && (
                         <span className="rounded bg-[#f3e2d3] px-2 py-0.5 text-[11px] text-amber-700">
                           {item.analysis_status}
+                        </span>
+                      )}
+                      {item.confidence != null && (
+                        <span className="rounded bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-700">
+                          Confidence: {item.confidence <= 1 ? `${Math.round(item.confidence * 100)}%` : item.confidence}
+                        </span>
+                      )}
+                      {extras[item.insight_id] && (
+                        <span className="rounded bg-[#67132b] px-2 py-0.5 text-[11px] font-bold text-white">
+                          {extras[item.insight_id].status === "verification"
+                            ? "Marked for verification"
+                            : "More research requested"}
                         </span>
                       )}
                     </div>
@@ -215,6 +240,12 @@ export function ReviewQueuePage({ onReviewed }) {
                       <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#67132b]" />
                       <span>“{item.evidence_quote}”</span>
                     </blockquote>
+                  )}
+
+                  {item.limitations && (
+                    <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                      <span className="font-bold">Limitations:</span> {item.limitations}
+                    </p>
                   )}
 
                   {/* Before / After Comparison */}
@@ -305,6 +336,45 @@ export function ReviewQueuePage({ onReviewed }) {
                   </div>
                 )}
 
+                {rejectingId === item.insight_id && (
+                  <div className="mt-4 space-y-3 rounded-lg border border-rose-300 bg-rose-50 p-4">
+                    <label htmlFor={`reject-reason-${item.insight_id}`} className="block text-xs font-bold text-rose-800">
+                      Reason for rejection *
+                    </label>
+                    <textarea
+                      id={`reject-reason-${item.insight_id}`}
+                      rows={2}
+                      value={rejectReason}
+                      onChange={(e) => setRejectReason(e.target.value)}
+                      placeholder="Why is this finding being rejected? (required)"
+                      className="w-full rounded-lg border border-rose-300 bg-white p-2.5 text-sm text-[#241a12] focus:border-rose-500 focus:outline-none"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={isBusy || !rejectReason.trim()}
+                        onClick={() => {
+                          setRejectingId(null);
+                          submitDecision(item.insight_id, {
+                            decision: "rejected",
+                            notes: rejectReason.trim(),
+                          });
+                        }}
+                        className="rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                      >
+                        Confirm reject
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRejectingId(null)}
+                        className="rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs text-rose-700 hover:bg-rose-100"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Decision Buttons */}
                 {!isEditing && (
                   <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#ecdcc8] pt-4">
@@ -331,13 +401,32 @@ export function ReviewQueuePage({ onReviewed }) {
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() =>
-                        submitDecision(item.insight_id, { decision: "rejected" })
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-950/50 px-3.5 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-900/60 disabled:opacity-50"
+                      onClick={() => {
+                        setRejectingId(item.insight_id);
+                        setRejectReason("");
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                     >
                       <X className="h-3.5 w-3.5" />
                       Reject
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => setExtra(item.insight_id, "more-research")}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#ddc9ae] bg-white px-3.5 py-2 text-xs font-semibold text-[#3d2c1c] hover:border-[#67132b] disabled:opacity-50"
+                    >
+                      <Repeat className="h-3.5 w-3.5" />
+                      Request More Research
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => setExtra(item.insight_id, "verification")}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#ddc9ae] bg-white px-3.5 py-2 text-xs font-semibold text-[#3d2c1c] hover:border-[#67132b] disabled:opacity-50"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      Mark for Verification
                     </button>
                   </div>
                 )}

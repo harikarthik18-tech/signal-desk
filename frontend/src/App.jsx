@@ -5,6 +5,13 @@ import { LoadingState } from "./components/StateViews";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { AiStudioPage } from "./pages/AiStudioPage";
 import { CompetitorsPage } from "./pages/CompetitorsPage";
+import { CustomerInsightsPage } from "./pages/CustomerInsightsPage";
+import { HelpPage } from "./pages/HelpPage";
+import { OpportunityDiscoveryPage } from "./pages/OpportunityDiscoveryPage";
+import { ResearchAgentPage } from "./pages/ResearchAgentPage";
+import { SavedResearchPage } from "./pages/SavedResearchPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { StartupProfilePage } from "./pages/StartupProfilePage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LandingPage } from "./pages/LandingPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -62,12 +69,19 @@ export function AuthenticatedShell() {
       onLogout={logout}
     >
       {activeTab === "dashboard" && <DashboardPage onNavigate={setActiveTab} />}
-      {activeTab === "studio" && <AiStudioPage />}
+      {activeTab === "agent" && <ResearchAgentPage onNavigate={setActiveTab} />}
+      {activeTab === "market" && <AiStudioPage initialActivity="market" />}
+      {activeTab === "customers" && <CustomerInsightsPage />}
+      {activeTab === "opportunities" && <OpportunityDiscoveryPage />}
       {activeTab === "competitors" && <CompetitorsPage />}
       {activeTab === "reviews" && (
         <ReviewQueuePage onReviewed={refreshPendingCount} />
       )}
       {activeTab === "reports" && <ReportsPage />}
+      {activeTab === "saved" && <SavedResearchPage onNavigate={setActiveTab} />}
+      {activeTab === "profile" && <StartupProfilePage />}
+      {activeTab === "settings" && <SettingsPage />}
+      {activeTab === "help" && <HelpPage />}
       {activeTab === "chat" && <ResearchChatPage />}
     </Layout>
   );

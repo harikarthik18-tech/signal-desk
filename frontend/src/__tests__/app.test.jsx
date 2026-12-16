@@ -153,7 +153,7 @@ describe("SignalDesk AI Phase 5 UI", () => {
     ).toBeInTheDocument();
 
     // Navigate to Competitors and add one
-    fireEvent.click(screen.getAllByRole("button", { name: "Competitors" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Competitor Analysis" })[0]);
     await waitFor(() => {
       expect(screen.getByText("No competitors tracked yet")).toBeInTheDocument();
     });
@@ -170,8 +170,8 @@ describe("SignalDesk AI Phase 5 UI", () => {
       });
     });
 
-    // Navigate to Review Queue and approve finding
-    fireEvent.click(screen.getAllByRole("button", { name: /Review Queue/i })[0]);
+    // Navigate to Human Review Center and approve finding
+    fireEvent.click(screen.getAllByRole("button", { name: /Human Review Center/i })[0]);
     await waitFor(() => {
       expect(screen.getByText("Pro $29/mo")).toBeInTheDocument();
       expect(screen.getAllByText("Pro $49/mo").length).toBeGreaterThanOrEqual(1);
@@ -329,9 +329,9 @@ describe("SignalDesk AI Phase 5 UI", () => {
 
     // Open Reports
     await waitFor(() => {
-      expect(screen.getAllByRole("button", { name: "Reports" }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole("button", { name: "Reports & History" }).length).toBeGreaterThan(0);
     });
-    fireEvent.click(screen.getAllByRole("button", { name: "Reports" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Reports & History" })[0]);
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Generate PDF" })).toBeInTheDocument();
     });
@@ -340,8 +340,9 @@ describe("SignalDesk AI Phase 5 UI", () => {
       expect(apiClient.generateReport).toHaveBeenCalled();
     });
 
-    // Open Research Chat
-    fireEvent.click(screen.getAllByRole("button", { name: "Research Chat" })[0]);
+    // Open Research Chat via the AI Research Agent page
+    fireEvent.click(screen.getAllByRole("button", { name: "AI Research Agent" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: /Open Research Chat/i }));
     fireEvent.change(
       screen.getByPlaceholderText("Ask about pricing, features, or product updates..."),
       { target: { value: "What changed in Acme pricing?" } }
@@ -352,5 +353,45 @@ describe("SignalDesk AI Phase 5 UI", () => {
       expect(screen.getByText("Acme Cloud raised Pro to $49/mo [1].")).toBeInTheDocument();
       expect(screen.getByText("https://acme.example/pricing")).toBeInTheDocument();
     });
+  });
+
+  it("sidebar contains every spec menu item and collapses", async () => {
+    const { Layout } = await import("../components/Layout");
+    const onSelectTab = vi.fn();
+    render(
+      <Layout
+        activeTab="dashboard"
+        onSelectTab={onSelectTab}
+        pendingReviewsCount={0}
+        user={{ full_name: "Ada", email: "ada@example.com" }}
+        onLogout={vi.fn()}
+      >
+        <div>content</div>
+      </Layout>
+    );
+
+    for (const label of [
+      "Dashboard",
+      "AI Research Agent",
+      "Market Research",
+      "Competitor Analysis",
+      "Customer Insights",
+      "Opportunity Discovery",
+      "Human Review Center",
+      "Reports & History",
+      "Saved Research",
+      "My Startup Profile",
+      "Settings",
+      "Help & Support",
+      "Logout",
+    ]) {
+      expect(screen.getAllByRole("button", { name: label }).length).toBeGreaterThan(0);
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: "AI Research Agent" }));
+    expect(onSelectTab).toHaveBeenCalledWith("agent");
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
   });
 });

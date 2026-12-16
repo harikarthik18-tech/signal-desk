@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { runAgentActivity } from "../api/client";
+import { estimatedMinutesFor } from "../lib/researchStore";
 
 /**
  * AI Studio — all six business activities in one workspace.
@@ -298,8 +299,8 @@ function downloadCsv(filename, rows) {
 }
 
 // ---------------------------------------------------------------------- page
-export function AiStudioPage() {
-  const [activeId, setActiveId] = useState("market");
+export function AiStudioPage({ initialActivity = "market" }) {
+  const [activeId, setActiveId] = useState(initialActivity);
   const [inputs, setInputs] = useState({});
   const [running, setRunning] = useState(false);
   const [runs, setRuns] = useState(() => loadRuns());
@@ -318,6 +319,7 @@ export function AiStudioPage() {
 
   const handleRun = async () => {
     setRunning(true);
+    const startedAt = Date.now();
     let output = null;
     let leads = null;
     try {
@@ -342,7 +344,11 @@ export function AiStudioPage() {
       output,
       leads,
       status: "draft",
-      createdAt: new Date().toISOString(),
+      createdAt: new Date(startedAt).toISOString(),
+      aiSeconds: Math.round((Date.now() - startedAt) / 1000),
+      estimatedMinutes: estimatedMinutesFor(activeId),
+      reviewedAt: null,
+      reviewSeconds: null,
     };
     setRuns((prev) => [run, ...prev]);
     setRunning(false);
@@ -350,7 +356,19 @@ export function AiStudioPage() {
 
   const setRunStatus = (id, status, output) =>
     setRuns((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, status, ...(output ? { output } : {}) } : r))
+      prev.map((r) => {
+        if (r.id !== id) return r;
+        const now = Date.now();
+        return {
+          ...r,
+          status,
+          ...(output ? { output } : {}),
+          reviewedAt: r.reviewedAt || new Date(now).toISOString(),
+          reviewSeconds:
+            r.reviewSeconds ??
+            Math.max(0, Math.round((now - new Date(r.createdAt).getTime()) / 1000)),
+        };
+      })
     );
 
   const handleExportLeads = (run) => {
