@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Send to SignalDesk",
+  "version": "1.0.0",
+  "description": "Send any page (or selected text) to Ask SignalDesk to analyse it or track it as a competitor.",
+  "permissions": ["contextMenus", "storage", "activeTab"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Send this page to SignalDesk" },
+  "options_page": "options.html"
+}

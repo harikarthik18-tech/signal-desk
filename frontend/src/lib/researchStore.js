@@ -9,7 +9,35 @@ export const KEYS = {
   profile: "signaldesk_startup_profile",
   settings: "signaldesk_settings",
   reviewExtras: "signaldesk_review_extras",
+  learning: "signaldesk_learning_enabled",
 };
+
+/** Whether the assistant may learn from conversations (founder can pause it). */
+export function isLearningEnabled() {
+  return readJson(KEYS.learning, true) !== false;
+}
+
+export function setLearningEnabled(enabled) {
+  writeJson(KEYS.learning, Boolean(enabled));
+}
+
+/**
+ * Applies what the assistant learned in chat to the saved profile.
+ * Returns the previous profile so the change can be undone.
+ */
+export function applyLearnedProfile(updates = {}, competitors = []) {
+  const previous = loadProfile();
+  const next = { ...previous };
+  for (const [k, v] of Object.entries(updates || {})) {
+    if (String(v || "").trim()) next[k] = v;
+  }
+  if (Array.isArray(competitors) && competitors.length) {
+    const existing = Array.isArray(previous.competitors) ? previous.competitors : [];
+    next.competitors = [...new Set([...existing, ...competitors])];
+  }
+  saveProfile(next);
+  return previous;
+}
 
 // Configurable manual-time baselines (minutes) per activity, used only for
 // ESTIMATED savings. Measured values (AI seconds, review seconds) are

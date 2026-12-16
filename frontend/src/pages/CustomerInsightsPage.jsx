@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { FileUp, MessageSquareQuote, Trash2 } from "lucide-react";
+import { CustomerDiscovery } from "../components/CustomerDiscovery";
 import { EmptyState } from "../components/StateViews";
 import { CardHeader, PageHeader } from "../components/ui";
 import { loadCustomerInsights, saveCustomerInsights } from "../lib/researchStore";
@@ -97,6 +98,8 @@ export function CustomerInsightsPage() {
         title="Customer Insights"
         description="Paste customer reviews or upload a feedback CSV. Themes, sentiment, feature requests and personas are grouped automatically, with the exact feedback lines as evidence."
       />
+
+      <CustomerDiscovery />
 
       <section className="card">
         <div className="card-body">

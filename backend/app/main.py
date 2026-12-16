@@ -13,6 +13,8 @@ from app.api.routes.dashboard import router as dashboard_router
 from app.api.routes.digest import router as digest_router
 from app.api.routes.health import router as health_router
 from app.api.routes.insights import router as insights_router
+from app.api.routes.integrations import router as integrations_router
+from app.api.routes.knowledge import router as knowledge_router
 from app.api.routes.reports import router as reports_router
 from app.api.routes.research_workflows import router as research_workflows_router
 from app.api.routes.reviews import router as reviews_router
@@ -30,6 +32,15 @@ def create_app() -> FastAPI:
     """Create and configure the stateless FastAPI application instance."""
     settings = get_settings()
     configure_logging(settings.log_level)
+    if settings.sentry_dsn.strip():
+        import sentry_sdk
+
+        sentry_sdk.init(
+            dsn=settings.sentry_dsn.strip(),
+            environment=settings.app_env,
+            traces_sample_rate=settings.sentry_traces_sample_rate,
+            send_default_pii=False,
+        )
     logger = get_logger("signaldesk.api")
 
     app = FastAPI(
@@ -89,6 +100,8 @@ def create_app() -> FastAPI:
     app.include_router(digest_router)
     app.include_router(agent_router)
     app.include_router(research_workflows_router)
+    app.include_router(knowledge_router)
+    app.include_router(integrations_router)
 
     @app.get("/metrics", include_in_schema=False)
     def prometheus_metrics():

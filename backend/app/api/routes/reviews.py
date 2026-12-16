@@ -103,6 +103,36 @@ def decide_review(
     db: Session = Depends(get_db),
 ) -> ReviewQueueItemResponse:
     """Approve, edit, or reject an AI finding, saving reviewer, time, and original AI text."""
+    result = apply_review_decision(
+        db,
+        current_user,
+        insight_id,
+        decision=payload.decision,
+        edited_summary=payload.edited_summary,
+        notes=payload.notes,
+    )
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Review item not found.",
+        )
+    review, insight, change, page, competitor = result
+    return _to_review_item(review, insight, change, page, competitor, db=db)
+
+
+def apply_review_decision(
+    db: Session,
+    current_user: User,
+    insight_id: int,
+    *,
+    decision: str,
+    edited_summary: Optional[str] = None,
+    notes: Optional[str] = None,
+):
+    """Record a founder decision (used by the API and by Telegram approvals).
+
+    Returns (review, insight, change, page, competitor) or None if not found.
+    """
     row = db.execute(
         select(Review, Insight, Change, TrackedPage, Competitor)
         .join(Insight, Review.insight_id == Insight.id)
@@ -116,10 +146,7 @@ def decide_review(
     ).first()
 
     if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Review item not found.",
-        )
+        return None
 
     review, insight, change, page, competitor = row
 
@@ -127,16 +154,16 @@ def decide_review(
     if review.original_ai_text is None:
         review.original_ai_text = insight.summary
 
-    review.decision = payload.decision
+    review.decision = decision
     review.edited_summary = (
-        payload.edited_summary if payload.decision == "edited" else None
+        edited_summary if decision == "edited" else None
     )
-    review.notes = payload.notes.strip() if payload.notes else None
+    review.notes = notes.strip() if notes else None
     review.reviewer_id = current_user.id
     review.reviewer_name = current_user.full_name or current_user.email
     review.reviewed_at = datetime.now(timezone.utc)
 
-    change.status = payload.decision
+    change.status = decision
 
     # Immutable audit history: append (never mutate) one event per decision.
     db.add(
@@ -163,7 +190,7 @@ def decide_review(
             "decision": review.decision,
         },
     )
-    return _to_review_item(review, insight, change, page, competitor, db=db)
+    return review, insight, change, page, competitor
 
 
 def _event_to_dict(event: ReviewEvent) -> dict:

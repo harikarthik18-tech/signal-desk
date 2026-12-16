@@ -23,7 +23,7 @@ export function withAuthToken(url) {
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "",
-  timeout: 20000,
+  timeout: 60000,
 });
 
 let unauthorizedCallback = null;
@@ -120,17 +120,17 @@ export async function deleteTrackedPage(pageId) {
 }
 
 export async function collectPageNow(pageId) {
-  const { data } = await api.post(`/api/pages/${pageId}/collect`);
+  const { data } = await api.post(`/api/pages/${pageId}/collect`, null, { timeout: 120000 });
   return data;
 }
 
 export async function scanNowAll() {
-  const { data } = await api.post("/api/scans/now");
+  const { data } = await api.post("/api/scans/now", null, { timeout: 120000 });
   return data;
 }
 
 export async function scanPageNow(pageId) {
-  const { data } = await api.post(`/api/scans/pages/${pageId}`);
+  const { data } = await api.post(`/api/scans/pages/${pageId}`, null, { timeout: 120000 });
   return data;
 }
 
@@ -206,13 +206,13 @@ export async function fetchAgentActivities() {
 }
 
 export async function runAgentActivity(payload) {
-  const { data } = await api.post("/api/agent/run", payload);
+  const { data } = await api.post("/api/agent/run", payload, { timeout: 120000 });
   return data;
 }
 
 // Quick setup: a few founder inputs -> drafted profile + suggested competitors.
 export async function onboardStartup(payload) {
-  const { data } = await api.post("/api/agent/onboard", payload);
+  const { data } = await api.post("/api/agent/onboard", payload, { timeout: 120000 });
   return data;
 }
 
@@ -259,8 +259,131 @@ export async function cancelResearchWorkflow(workflowId) {
 }
 
 export async function askResearchChat(question) {
-  const { data } = await api.post("/api/chat", { question });
+  const { data } = await api.post("/api/chat", { question }, { timeout: 60000 });
   return data;
+}
+
+// --- Conversational assistant + Knowledge Hub ---
+export async function sendAssistantMessage(payload) {
+  const { data } = await api.post("/api/assistant/message", payload);
+  return data;
+}
+
+export async function listConversations(q = "") {
+  const { data } = await api.get("/api/conversations", { params: q ? { q } : {} });
+  return data;
+}
+
+export async function getConversation(conversationId) {
+  const { data } = await api.get(`/api/conversations/${conversationId}`);
+  return data;
+}
+
+export async function renameConversation(conversationId, title) {
+  const { data } = await api.patch(`/api/conversations/${conversationId}`, { title });
+  return data;
+}
+
+export async function deleteConversation(conversationId) {
+  await api.delete(`/api/conversations/${conversationId}`);
+}
+
+export async function listMemories(params = {}) {
+  const { data } = await api.get("/api/knowledge/memories", { params });
+  return data;
+}
+
+export async function addMemory(payload) {
+  const { data } = await api.post("/api/knowledge/memories", payload);
+  return data;
+}
+
+export async function updateMemory(memoryId, payload) {
+  const { data } = await api.patch(`/api/knowledge/memories/${memoryId}`, payload);
+  return data;
+}
+
+export async function deleteMemory(memoryId) {
+  await api.delete(`/api/knowledge/memories/${memoryId}`);
+}
+
+export async function fetchKnowledgeSummary() {
+  const { data } = await api.get("/api/knowledge/summary");
+  return data;
+}
+
+// --- Integrations ---
+let integrationStatusPromise = null;
+/** Integration status, fetched once per page load (pass refresh=true to reload). */
+export function fetchIntegrationStatus(refresh = false) {
+  if (refresh || !integrationStatusPromise) {
+    integrationStatusPromise = api
+      .get("/api/integrations/status")
+      .then(({ data }) => (Array.isArray(data) ? data : []))
+      .catch((err) => {
+        integrationStatusPromise = null;
+        throw err;
+      });
+  }
+  return integrationStatusPromise;
+}
+
+export async function linkTelegram() {
+  const { data } = await api.post("/api/integrations/telegram/link");
+  return data;
+}
+
+export async function unlinkTelegram() {
+  await api.delete("/api/integrations/telegram/link");
+}
+
+export async function testTelegram() {
+  const { data } = await api.post("/api/integrations/telegram/test");
+  return data;
+}
+
+export async function transcribeMeeting(file, title = "") {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("title", title);
+  const { data } = await api.post("/api/meetings/transcribe", form, { timeout: 300000 });
+  return data;
+}
+
+export async function summarizeMeeting(text, title = "") {
+  const { data } = await api.post("/api/meetings/summarize", { text, title });
+  return data;
+}
+
+export async function searchCustomerConversations(query, topic = "") {
+  const { data } = await api.post("/api/discovery/search", { query, topic });
+  return data;
+}
+
+export async function exportToIntegration(payload) {
+  const { data } = await api.post("/api/integrations/export", payload);
+  return data;
+}
+
+export async function fetchUpcomingMeetings() {
+  const { data } = await api.get("/api/integrations/calendar/upcoming");
+  return data;
+}
+
+export async function prepareMeetingBrief(event) {
+  const { data } = await api.post("/api/integrations/calendar/brief", event);
+  return data;
+}
+
+export async function draftOutreachEmail(payload) {
+  const { data } = await api.post("/api/integrations/outreach-draft", payload);
+  return data;
+}
+
+/** Gmail compose link: the founder reviews and sends the email themselves. */
+export function gmailComposeUrl({ to = "", subject = "", body = "" }) {
+  const params = new URLSearchParams({ view: "cm", fs: "1", to, su: subject, body });
+  return `https://mail.google.com/mail/?${params.toString()}`;
 }
 
 export default api;

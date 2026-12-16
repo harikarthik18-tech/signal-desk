@@ -5,6 +5,7 @@ import {
   FileText,
   Lightbulb,
   Loader2,
+  Mail,
   Megaphone,
   MessageSquareQuote,
   Pencil,
@@ -13,7 +14,14 @@ import {
   UserSearch,
   X,
 } from "lucide-react";
-import { listCompetitors, runAgentActivity } from "../api/client";
+import {
+  draftOutreachEmail,
+  extractErrorMessage,
+  gmailComposeUrl,
+  listCompetitors,
+  runAgentActivity,
+} from "../api/client";
+import { ExportButtons } from "../components/ExportButtons";
 import { estimatedMinutesFor, hasProfile, profileDefaults } from "../lib/researchStore";
 import { CardHeader, Notice, PageHeader, StatusBadge } from "../components/ui";
 import { Markdown } from "../components/Markdown";
@@ -471,6 +479,28 @@ export function AiStudioPage({ initialActivity = "market", onNavigate }) {
               </div>
   );
 
+  const [draftingLead, setDraftingLead] = useState(null);
+  const [outreachNote, setOutreachNote] = useState("");
+
+  // Writes a cold email and opens it as a Gmail draft. The founder edits and sends it.
+  const handleDraftEmail = async (lead) => {
+    const win = window.open("", "_blank"); // open now so pop-up blockers allow it
+    setDraftingLead(lead.id);
+    setOutreachNote("");
+    try {
+      const draft = await draftOutreachEmail({ company: lead.company, website: lead.website || "", why: lead.why_it_fits || "" });
+      const url = gmailComposeUrl({ subject: draft.subject, body: draft.body });
+      if (win) win.location.href = url;
+      else window.location.assign(url);
+      setOutreachNote(`Draft for ${lead.company} opened in Gmail. Review it and add the recipient before sending.`);
+    } catch (err) {
+      win?.close();
+      setOutreachNote(extractErrorMessage(err, "Could not write the email."));
+    } finally {
+      setDraftingLead(null);
+    }
+  };
+
   const latestRun = runs[0] || null;
 
   const canRun = useMemo(
@@ -632,6 +662,7 @@ export function AiStudioPage({ initialActivity = "market", onNavigate }) {
                                 <th scope="col">Company</th>
                                 <th scope="col">Website</th>
                                 <th scope="col">Why it fits</th>
+                                <th scope="col"><span className="sr-only">Outreach</span></th>
                               </tr>
                             </thead>
                             <tbody>
@@ -640,11 +671,34 @@ export function AiStudioPage({ initialActivity = "market", onNavigate }) {
                                   <td className="font-medium">{lead.company}</td>
                                   <td className="font-mono text-xs text-fg-muted">{lead.website}</td>
                                   <td className="text-fg-muted">{lead.why_it_fits}</td>
+                                  <td className="text-right">
+                                    <button
+                                      type="button"
+                                      disabled={draftingLead === lead.id}
+                                      onClick={() => handleDraftEmail(lead)}
+                                      className="btn btn-ghost btn-sm whitespace-nowrap"
+                                    >
+                                      {draftingLead === lead.id ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Mail aria-hidden="true" />}
+                                      Draft email
+                                    </button>
+                                  </td>
                                 </tr>
                               ))}
                             </tbody>
                           </table>
                         </div>
+                        {outreachNote && <p role="status" className="mt-2 text-sm text-fg-muted">{outreachNote}</p>}
+                        {(latestRun.status === "approved" || latestRun.status === "edited") && (
+                          <div className="mt-3">
+                            <ExportButtons
+                              title="SignalDesk leads"
+                              rows={[
+                                ["Company", "Website", "Why it fits", "ICP match"],
+                                ...latestRun.leads.map((l) => [l.company, l.website, l.why_it_fits, l.icp_match]),
+                              ]}
+                            />
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

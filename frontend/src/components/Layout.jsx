@@ -3,6 +3,7 @@ import {
   Bell,
   Bookmark,
   Bot,
+  Brain,
   Building2,
   ChevronsLeft,
   ChevronsRight,
@@ -12,6 +13,9 @@ import {
   Lightbulb,
   LogOut,
   Menu,
+  MessageCircle,
+  Mic,
+  Plug,
   MessageSquareQuote,
   Radar,
   Search,
@@ -26,18 +30,21 @@ const NAV_GROUPS = [
   {
     label: "Main",
     items: [
+      { id: "assistant", label: "Ask SignalDesk", icon: MessageCircle },
       { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
       { id: "agent", label: "AI Research Agent", icon: Bot },
       { id: "market", label: "Market Research", icon: Radar },
       { id: "competitors", label: "Competitor Analysis", icon: Swords },
       { id: "customers", label: "Customer Insights", icon: MessageSquareQuote },
       { id: "opportunities", label: "Opportunity Discovery", icon: Lightbulb },
+      { id: "meetings", label: "Meeting Notes", icon: Mic },
     ],
   },
   {
     label: "Workspace",
     items: [
       { id: "reviews", label: "Human Review Center", icon: ShieldCheck },
+      { id: "knowledge", label: "Knowledge Hub", icon: Brain },
       { id: "reports", label: "Reports & History", icon: FileText },
       { id: "saved", label: "Saved Research", icon: Bookmark },
     ],
@@ -46,6 +53,7 @@ const NAV_GROUPS = [
     label: "Preferences",
     items: [
       { id: "profile", label: "My Startup Profile", icon: Building2 },
+      { id: "integrations", label: "Integrations", icon: Plug },
       { id: "settings", label: "Settings", icon: SettingsIcon },
     ],
   },
@@ -310,7 +318,7 @@ export function Layout({
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => handleSelect("agent")}
+                    onClick={() => handleSelect("reviews")}
                     className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-2 text-left text-sm text-fg hover:bg-subtle"
                   >
                     Agent drafts awaiting approval

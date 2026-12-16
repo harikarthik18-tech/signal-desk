@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>SignalDesk extension settings</title>
+    <style>
+      body { font: 14px/1.5 system-ui, sans-serif; color: #18181b; margin: 24px; max-width: 420px; }
+      label { display: block; font-weight: 500; margin-bottom: 6px; }
+      input { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d4d4d8; border-radius: 6px; font: inherit; }
+      input:focus-visible, button:focus-visible { outline: 2px solid #18181b; outline-offset: 2px; }
+      button { margin-top: 12px; padding: 8px 14px; border: 0; border-radius: 6px; background: #18181b; color: #fff; font: inherit; cursor: pointer; }
+      p { color: #52525b; }
+    </style>
+  </head>
+  <body>
+    <label for="url">SignalDesk address</label>
+    <input id="url" type="url" placeholder="http://localhost:5173" />
+    <button id="save" type="button">Save</button>
+    <p id="status" role="status"></p>
+    <script src="options.js"></script>
+  </body>
+</html>

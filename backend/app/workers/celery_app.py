@@ -1,3 +1,5 @@
+import ssl
+
 from celery import Celery
 from celery.schedules import crontab
 from kombu import Queue
@@ -8,11 +10,17 @@ from app.core.config import get_settings
 def create_celery_app() -> Celery:
     """Create and configure the SignalDesk Celery application."""
     settings = get_settings()
+    broker_url = settings.resolved_celery_broker_url()
+    backend_url = settings.resolved_celery_result_backend()
     app = Celery(
         "signaldesk",
-        broker=settings.resolved_celery_broker_url(),
-        backend=settings.resolved_celery_result_backend(),
+        broker=broker_url,
+        backend=backend_url,
         include=["app.workers.tasks"],
+    )
+    ssl_opts = {"ssl_cert_reqs": ssl.CERT_REQUIRED} if broker_url.startswith("rediss://") else None
+    backend_ssl_opts = (
+        {"ssl_cert_reqs": ssl.CERT_REQUIRED} if backend_url.startswith("rediss://") else None
     )
     app.conf.update(
         task_serializer="json",
@@ -24,6 +32,8 @@ def create_celery_app() -> Celery:
         worker_prefetch_multiplier=1,
         task_always_eager=settings.celery_task_always_eager,
         task_eager_propagates=False,
+        broker_use_ssl=ssl_opts,
+        redis_backend_use_ssl=backend_ssl_opts,
         task_default_queue="signaldesk.scans",
         task_queues=(
             Queue("signaldesk.scans"),
