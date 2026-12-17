@@ -27,6 +27,12 @@ const api = axios.create({
 });
 
 let unauthorizedCallback = null;
+let currentProjectId = null;
+
+/** The open project. Sent as X-Project-Id so the Knowledge Hub stays scoped to it. */
+export function setCurrentProjectId(id) {
+  currentProjectId = id ?? null;
+}
 
 export function setUnauthorizedHandler(handler) {
   unauthorizedCallback = handler;
@@ -38,6 +44,9 @@ api.interceptors.request.use((config) => {
     sessionStorage.getItem(TOKEN_STORAGE_KEY) || localStorage.getItem(TOKEN_STORAGE_KEY);
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+  if (currentProjectId != null) {
+    config.headers["X-Project-Id"] = String(currentProjectId);
   }
   return config;
 });
@@ -81,185 +90,131 @@ export async function fetchCurrentUser() {
   return data;
 }
 
-export async function fetchDashboard() {
-  const { data } = await api.get("/api/dashboard");
+// --- Account ---
+export async function loginDemo() {
+  const { data } = await api.post("/api/auth/demo");
   return data;
 }
 
-export async function listCompetitors() {
-  const { data } = await api.get("/api/competitors");
+export async function logoutUser() {
+  await api.post("/api/auth/logout");
+}
+
+export async function updateCurrentUser(payload) {
+  const { data } = await api.patch("/api/auth/me", payload);
   return data;
 }
 
-export async function createCompetitor(payload) {
-  const { data } = await api.post("/api/competitors", payload);
+export async function changePassword(payload) {
+  await api.post("/api/auth/password", payload);
+}
+
+// --- Projects (several startups per founder) ---
+export async function listProjects({ deleted = false } = {}) {
+  const { data } = await api.get("/api/projects", { params: deleted ? { deleted: true } : {} });
   return data;
 }
 
-export async function updateCompetitor(competitorId, payload) {
-  const { data } = await api.patch(`/api/competitors/${competitorId}`, payload);
+export async function createProject(payload = {}) {
+  const { data } = await api.post("/api/projects", payload);
   return data;
 }
 
-export async function deleteCompetitor(competitorId) {
-  await api.delete(`/api/competitors/${competitorId}`);
-}
-
-export async function addTrackedPage(competitorId, payload) {
-  const { data } = await api.post(`/api/competitors/${competitorId}/pages`, payload);
+export async function updateProject(projectId, payload) {
+  const { data } = await api.patch(`/api/projects/${projectId}`, payload);
   return data;
 }
 
-export async function updateTrackedPage(pageId, payload) {
-  const { data } = await api.patch(`/api/pages/${pageId}`, payload);
+export async function openProject(projectId) {
+  const { data } = await api.post(`/api/projects/${projectId}/open`);
   return data;
 }
 
-export async function deleteTrackedPage(pageId) {
-  await api.delete(`/api/pages/${pageId}`);
+export async function deleteProject(projectId) {
+  await api.delete(`/api/projects/${projectId}`);
 }
 
-export async function collectPageNow(pageId) {
-  const { data } = await api.post(`/api/pages/${pageId}/collect`, null, { timeout: 120000 });
+export async function restoreProject(projectId) {
+  const { data } = await api.post(`/api/projects/${projectId}/restore`);
   return data;
 }
 
-export async function scanNowAll() {
-  const { data } = await api.post("/api/scans/now", null, { timeout: 120000 });
+export async function duplicateProject(projectId) {
+  const { data } = await api.post(`/api/projects/${projectId}/duplicate`);
   return data;
 }
 
-export async function scanPageNow(pageId) {
-  const { data } = await api.post(`/api/scans/pages/${pageId}`, null, { timeout: 120000 });
-  return data;
+// --- Welcome conversation, "What I know", connectors ---
+/** Browser country as an English name (e.g. "France"), used only as a suggestion chip. */
+export function localeRegionHint() {
+  try {
+    const region = new Intl.Locale(navigator.language || "en").maximize().region;
+    if (!region) return "";
+    return new Intl.DisplayNames(["en"], { type: "region" }).of(region) || "";
+  } catch {
+    return "";
+  }
 }
 
-export async function listReviews(decision = "all") {
-  const params = decision && decision !== "all" ? { decision } : {};
-  const { data } = await api.get("/api/reviews", { params });
-  return data;
-}
-
-export async function decideReview(insightId, payload) {
-  const { data } = await api.post(`/api/reviews/${insightId}/decide`, payload);
-  return data;
-}
-
-export async function listReports() {
-  const { data } = await api.get("/api/reports");
-  return data;
-}
-
-export async function generateReport(payload) {
-  const { data } = await api.post("/api/reports/generate", payload);
-  return data;
-}
-
-export async function downloadReportPdf(reportId, fallbackFilename = "signaldesk-report.pdf") {
-  const response = await api.get(`/api/reports/${reportId}/download`, {
-    responseType: "blob",
+export async function getIntake(projectId, regionHint = "") {
+  const { data } = await api.get(`/api/projects/${projectId}/intake`, {
+    params: regionHint ? { region_hint: regionHint } : {},
   });
-  const blobUrl = window.URL.createObjectURL(new Blob([response.data], { type: "application/pdf" }));
-  const link = document.createElement("a");
-  link.href = blobUrl;
-  link.setAttribute("download", fallbackFilename);
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.URL.revokeObjectURL(blobUrl);
-}
-
-export async function listDeadLetterJobs() {
-  const { data } = await api.get("/api/scans/dlq");
   return data;
 }
 
-export async function requeueDeadLetterJob(jobId) {
-  const { data } = await api.post(`/api/scans/dlq/${jobId}/requeue`);
+export async function answerIntake(projectId, payload) {
+  const { data } = await api.post(`/api/projects/${projectId}/intake`, payload);
   return data;
 }
 
-export async function fetchPriceHistory(competitorId) {
-  const { data } = await api.get(`/api/competitors/${competitorId}/price-history`);
+export async function restartIntake(projectId) {
+  const { data } = await api.post(`/api/projects/${projectId}/intake/restart`);
   return data;
 }
 
-export async function fetchDigestPreview() {
-  const { data } = await api.get("/api/digest/preview");
+export async function chatEdit(projectId, message) {
+  const { data } = await api.post(`/api/projects/${projectId}/chat-edit`, { message });
   return data;
 }
 
-export async function sendDigestNow() {
-  const { data } = await api.post("/api/digest/send-now");
+export async function getProfile(projectId) {
+  const { data } = await api.get(`/api/projects/${projectId}/profile`);
   return data;
 }
 
-export async function updateAlertPreferences(payload) {
-  const { data } = await api.patch("/api/users/me/alert-preferences", payload);
+export async function updateProfile(projectId, values) {
+  const { data } = await api.patch(`/api/projects/${projectId}/profile`, { values });
   return data;
 }
 
-// --- AI Studio (six business activities) — backend endpoints added later ---
-export async function fetchAgentActivities() {
-  const { data } = await api.get("/api/agent/activities");
+export async function getProfileHistory(projectId, field) {
+  const { data } = await api.get(`/api/projects/${projectId}/profile/history`, { params: field ? { field } : {} });
   return data;
 }
 
-export async function runAgentActivity(payload) {
-  const { data } = await api.post("/api/agent/run", payload, { timeout: 120000 });
+export async function revertProfileField(projectId, field, version) {
+  const { data } = await api.post(`/api/projects/${projectId}/profile/revert`, { field, version });
   return data;
 }
 
-// Quick setup: a few founder inputs -> drafted profile + suggested competitors.
-export async function onboardStartup(payload) {
-  const { data } = await api.post("/api/agent/onboard", payload, { timeout: 120000 });
+export async function listConnectors(projectId) {
+  const { data } = await api.get(`/api/projects/${projectId}/connectors`);
   return data;
 }
 
-export async function listAgentRuns() {
-  const { data } = await api.get("/api/agent/runs");
+export async function connectConnector(projectId, type, values) {
+  const { data } = await api.post(`/api/projects/${projectId}/connectors/${type}/connect`, { values });
   return data;
 }
 
-// --- Temporal Research Agent workflows (optional, feature-flagged) ---
-// Asked once per page load; when Temporal is off the UI uses /api/agent/run
-// directly instead of making a request that is bound to fail with 503.
-let workflowsEnabledPromise = null;
-export function researchWorkflowsEnabled() {
-  if (!workflowsEnabledPromise) {
-    workflowsEnabledPromise = api
-      .get("/api/research/status")
-      .then(({ data }) => Boolean(data?.temporal_enabled))
-      .catch(() => false);
-  }
-  return workflowsEnabledPromise;
-}
-
-export async function startResearchWorkflow(inputs) {
-  if (!(await researchWorkflowsEnabled())) {
-    throw new Error("Research workflows are not enabled.");
-  }
-  const { data } = await api.post("/api/research/workflows", { inputs });
+export async function updateConnector(projectId, type, values) {
+  const { data } = await api.patch(`/api/projects/${projectId}/connectors/${type}`, { values });
   return data;
 }
 
-export async function getResearchWorkflow(workflowId) {
-  const { data } = await api.get(`/api/research/workflows/${workflowId}`);
-  return data;
-}
-
-export async function signalResearchWorkflow(workflowId, payload) {
-  const { data } = await api.post(`/api/research/workflows/${workflowId}/signal`, payload);
-  return data;
-}
-
-export async function cancelResearchWorkflow(workflowId) {
-  const { data } = await api.post(`/api/research/workflows/${workflowId}/cancel`);
-  return data;
-}
-
-export async function askResearchChat(question) {
-  const { data } = await api.post("/api/chat", { question }, { timeout: 60000 });
+export async function disconnectConnector(projectId, type) {
+  const { data } = await api.delete(`/api/projects/${projectId}/connectors/${type}`);
   return data;
 }
 
@@ -312,7 +267,7 @@ export async function fetchKnowledgeSummary() {
   return data;
 }
 
-// --- Integrations ---
+// --- Integrations (replaced by per-project connectors in Phase 2) ---
 let integrationStatusPromise = null;
 /** Integration status, fetched once per page load (pass refresh=true to reload). */
 export function fetchIntegrationStatus(refresh = false) {
@@ -328,62 +283,181 @@ export function fetchIntegrationStatus(refresh = false) {
   return integrationStatusPromise;
 }
 
-export async function linkTelegram() {
-  const { data } = await api.post("/api/integrations/telegram/link");
-  return data;
-}
-
-export async function unlinkTelegram() {
-  await api.delete("/api/integrations/telegram/link");
-}
-
-export async function testTelegram() {
-  const { data } = await api.post("/api/integrations/telegram/test");
-  return data;
-}
-
-export async function transcribeMeeting(file, title = "") {
-  const form = new FormData();
-  form.append("file", file);
-  form.append("title", title);
-  const { data } = await api.post("/api/meetings/transcribe", form, { timeout: 300000 });
-  return data;
-}
-
-export async function summarizeMeeting(text, title = "") {
-  const { data } = await api.post("/api/meetings/summarize", { text, title });
-  return data;
-}
-
-export async function searchCustomerConversations(query, topic = "") {
-  const { data } = await api.post("/api/discovery/search", { query, topic });
-  return data;
-}
-
 export async function exportToIntegration(payload) {
   const { data } = await api.post("/api/integrations/export", payload);
   return data;
 }
 
-export async function fetchUpcomingMeetings() {
-  const { data } = await api.get("/api/integrations/calendar/upcoming");
-  return data;
-}
-
-export async function prepareMeetingBrief(event) {
-  const { data } = await api.post("/api/integrations/calendar/brief", event);
-  return data;
-}
-
-export async function draftOutreachEmail(payload) {
-  const { data } = await api.post("/api/integrations/outreach-draft", payload);
-  return data;
-}
-
-/** Gmail compose link: the founder reviews and sends the email themselves. */
-export function gmailComposeUrl({ to = "", subject = "", body = "" }) {
-  const params = new URLSearchParams({ view: "cm", fs: "1", to, su: subject, body });
-  return `https://mail.google.com/mail/?${params.toString()}`;
-}
-
 export default api;
+
+// --- Phase 3: analyses (runs) -------------------------------------------------
+
+export async function startRun(projectId, { planPause = false } = {}) {
+  const { data } = await api.post(`/api/projects/${projectId}/runs`, { plan_pause: planPause });
+  return data;
+}
+
+export async function listRuns(projectId, params = {}) {
+  const { data } = await api.get(`/api/projects/${projectId}/runs`, { params });
+  return data;
+}
+
+export async function getRun(runId) {
+  const { data } = await api.get(`/api/runs/${runId}`);
+  return data;
+}
+
+export async function patchRun(runId, values) {
+  const { data } = await api.patch(`/api/runs/${runId}`, values);
+  return data;
+}
+
+export async function getRunSource(runId, ref) {
+  const { data } = await api.get(`/api/runs/${runId}/sources/${ref}`);
+  return data;
+}
+
+export async function editRunPlan(runId, plan) {
+  const { data } = await api.patch(`/api/runs/${runId}/plan`, plan);
+  return data;
+}
+
+export async function rerunRun(runId, body) {
+  const { data } = await api.post(`/api/runs/${runId}/rerun`, body);
+  return data;
+}
+
+export async function sendRunMessage(runId, content) {
+  const { data } = await api.post(`/api/runs/${runId}/messages`, { content }, { timeout: 120000 });
+  return data;
+}
+
+export async function editRunMessage(runId, messageId, content) {
+  const { data } = await api.patch(`/api/runs/${runId}/messages/${messageId}`, { content }, { timeout: 120000 });
+  return data;
+}
+
+export async function rememberInsight(runId, text) {
+  const { data } = await api.post(`/api/runs/${runId}/remember`, { text });
+  return data;
+}
+
+/**
+ * Follow a run's live progress (server-sent events over fetch, so the auth header is sent).
+ * Calls onEvent({type, data}) per event; resolves when the run settles or the stream closes.
+ */
+export async function streamRun(runId, { after = 0, onEvent, signal } = {}) {
+  const base = import.meta.env.VITE_API_BASE_URL || "";
+  const token = getAuthToken();
+  const res = await fetch(`${base}/api/runs/${runId}/stream?after=${after}`, {
+    headers: { Accept: "text/event-stream", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    signal,
+  });
+  if (!res.ok || !res.body) throw new Error(`stream ${res.status}`);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    buffer += decoder.decode(value, { stream: true });
+    let cut;
+    while ((cut = buffer.indexOf("\n\n")) >= 0) {
+      const block = buffer.slice(0, cut);
+      buffer = buffer.slice(cut + 2);
+      let type = "message";
+      let payload = "";
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event:")) type = line.slice(6).trim();
+        else if (line.startsWith("data:")) payload += line.slice(5).trim();
+      }
+      if (!payload) continue;
+      let data = {};
+      try {
+        data = JSON.parse(payload);
+      } catch {
+        /* ignore malformed event */
+      }
+      onEvent?.({ type, data });
+      if (type === "end") return;
+    }
+  }
+}
+
+// --- Phase 4: review, report, history, account data ---------------------------
+
+export async function reviewRun(runId, action) {
+  const { data } = await api.post(`/api/runs/${runId}/review`, { action });
+  return data;
+}
+
+export async function patchFinding(findingId, body) {
+  const { data } = await api.patch(`/api/findings/${findingId}`, body);
+  return data;
+}
+
+export async function challengeFinding(findingId) {
+  const { data } = await api.post(`/api/findings/${findingId}/challenge`, null, { timeout: 120000 });
+  return data;
+}
+
+export async function getReport(runId) {
+  const { data } = await api.get(`/api/runs/${runId}/report`);
+  return data;
+}
+
+export async function patchReport(runId, body) {
+  const { data } = await api.patch(`/api/runs/${runId}/report`, body);
+  return data;
+}
+
+export async function deliverReport(runId, connector) {
+  const { data } = await api.post(`/api/runs/${runId}/deliver/${connector}`);
+  return data;
+}
+
+export async function deleteRun(runId) {
+  const { data } = await api.delete(`/api/runs/${runId}`);
+  return data;
+}
+
+export async function restoreRun(runId) {
+  const { data } = await api.post(`/api/runs/${runId}/restore`);
+  return data;
+}
+
+export async function compareRuns(projectId, a, b) {
+  const { data } = await api.get(`/api/projects/${projectId}/runs/compare`, { params: { a, b } });
+  return data;
+}
+
+export async function deleteAccount(password, confirm) {
+  const { data } = await api.delete("/api/account", { data: { password, confirm } });
+  return data;
+}
+
+/** Save a server file (report export, account export) through the browser. */
+export async function downloadFile(url, fallbackName) {
+  const res = await api.get(url, { responseType: "blob", timeout: 120000 });
+  const disposition = res.headers?.["content-disposition"] || "";
+  const name = /filename="?([^"]+)"?/.exec(disposition)?.[1] || fallbackName;
+  if (typeof window !== "undefined" && window.URL?.createObjectURL) {
+    const href = window.URL.createObjectURL(res.data);
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => window.URL.revokeObjectURL(href), 1000);
+  }
+  return name;
+}
+
+export function downloadReport(runId, format) {
+  return downloadFile(`/api/runs/${runId}/report?format=${format}`, `report.${format}`);
+}
+
+export function exportAccountData() {
+  return downloadFile("/api/account/export", "signaldesk-export.json");
+}

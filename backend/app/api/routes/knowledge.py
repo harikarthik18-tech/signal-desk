@@ -9,14 +9,14 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_project_scope
 from app.core.config import get_settings
 from app.db.session import get_db
 from app.models.knowledge import Conversation, ConversationMessage, Memory
 from app.models.user import User
 from app.services.assistant import run_turn
 from app.services.embeddings import resolve_provider
-from app.services.knowledge import MEMORY_KINDS, remember
+from app.services.knowledge import MEMORY_KINDS, project_scope, remember
 
 router = APIRouter(tags=["knowledge"])
 
@@ -203,6 +203,7 @@ async def send_message(
     payload: MessageRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    project_id: Optional[int] = Depends(get_project_scope),
 ) -> Dict[str, Any]:
     """Send one founder message; returns the reply and anything learned from it."""
     content = payload.content.strip()
@@ -225,6 +226,7 @@ async def send_message(
         message=content,
         profile=payload.profile,
         learn=payload.learn,
+        project_id=project_id,
     )
     if turn is None:
         db.rollback()
@@ -277,8 +279,11 @@ def list_memories(
     kind: str = Query(default="", max_length=32),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    project_id: Optional[int] = Depends(get_project_scope),
 ) -> List[Dict[str, Any]]:
     stmt = select(Memory).where(Memory.user_id == current_user.id)
+    if project_id is not None:
+        stmt = stmt.where(project_scope(project_id))
     if kind.strip():
         stmt = stmt.where(Memory.kind == kind.strip().lower())
     if q.strip():
@@ -292,6 +297,7 @@ async def add_memory(
     payload: MemoryCreate,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    project_id: Optional[int] = Depends(get_project_scope),
 ) -> Dict[str, Any]:
     mem = await remember(
         db,
@@ -300,6 +306,7 @@ async def add_memory(
         kind=_kind(payload.kind),
         source="manual",
         pinned=payload.pinned,
+        project_id=project_id,
     )
     if mem is None:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Memory is too short.")
@@ -348,6 +355,7 @@ def delete_memory(
 def knowledge_summary(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    project_id: Optional[int] = Depends(get_project_scope),
 ) -> Dict[str, Any]:
     uid = current_user.id
     conversations = db.scalar(select(func.count(Conversation.id)).where(Conversation.user_id == uid)) or 0
@@ -361,7 +369,9 @@ def knowledge_summary(
     )
     by_kind = dict(
         db.execute(
-            select(Memory.kind, func.count(Memory.id)).where(Memory.user_id == uid).group_by(Memory.kind)
+            select(Memory.kind, func.count(Memory.id))
+            .where(Memory.user_id == uid, *([project_scope(project_id)] if project_id is not None else []))
+            .group_by(Memory.kind)
         ).all()
     )
     return {

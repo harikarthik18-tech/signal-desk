@@ -337,6 +337,7 @@ async def _call_ollama_chat(
     settings: Optional[Settings] = None,
     redis_url: Optional[str] = None,
     api_key: Optional[str] = None,
+    extra_payload: Optional[Dict[str, Any]] = None,
 ) -> str:
     breaker = _resolve_circuit_breaker(
         base_url=base_url,
@@ -366,6 +367,8 @@ async def _call_ollama_chat(
         }
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
+        if extra_payload:  # e.g. reasoning_effort / max_completion_tokens for open-weight reasoning models
+            payload.update(extra_payload)
     else:
         endpoint = f"{base_url.rstrip('/')}/api/chat"
         payload = {

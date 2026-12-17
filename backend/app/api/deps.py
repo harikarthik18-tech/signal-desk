@@ -1,6 +1,6 @@
 from typing import Optional
 
-from fastapi import Depends, HTTPException, Query, Request, status
+from fastapi import Depends, Header, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import jwt
 from sqlalchemy import select
@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import decode_access_token
 from app.db.session import get_db
+from app.models.project import Project
 from app.models.user import User
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -45,6 +46,56 @@ def get_current_user(
         )
 
     return user
+
+
+def get_project_scope(
+    x_project_id: Optional[str] = Header(default=None),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Optional[int]:
+    """The project the founder has open (``X-Project-Id`` header), if it is theirs.
+
+    Anything missing, malformed or not owned is ignored (no scope), so older
+    clients keep working exactly as before.
+    """
+    if not x_project_id or not x_project_id.strip().isdigit():
+        return None
+    project = db.scalar(
+        select(Project).where(
+            Project.id == int(x_project_id),
+            Project.user_id == current_user.id,
+            Project.deleted_at.is_(None),
+        )
+    )
+    return project.id if project else None
+
+
+def get_owned_project(
+    project_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Project:
+    """Path dependency for /api/projects/{project_id}/...: the live project, or 404."""
+    project = db.scalar(
+        select(Project).where(
+            Project.id == project_id,
+            Project.user_id == current_user.id,
+            Project.deleted_at.is_(None),
+        )
+    )
+    if project is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found.")
+    return project
+
+
+def get_writable_user(current_user: User = Depends(get_current_user)) -> User:
+    """Like get_current_user, but the read-only demo account may not change anything."""
+    if current_user.is_demo:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The demo is read-only. Create a free account to make changes.",
+        )
+    return current_user
 
 
 def get_current_user_from_header_or_query(

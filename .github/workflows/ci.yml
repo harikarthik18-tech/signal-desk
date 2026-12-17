@@ -2,9 +2,9 @@ name: SignalDesk AI CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev-harik]
   pull_request:
-    branches: [main]
+    branches: [main, dev-harik]
 
 jobs:
   backend-tests:

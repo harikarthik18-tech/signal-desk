@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Iterable, List, Optional, Sequence
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
@@ -116,13 +116,13 @@ async def retrieve_memories(
     limit: int = 8,
     settings: Optional[Settings] = None,
     mark_used: bool = True,
+    project_id: Optional[int] = None,
 ) -> List[Memory]:
-    candidates = db.scalars(
-        select(Memory)
-        .where(Memory.user_id == user_id)
-        .order_by(Memory.updated_at.desc())
-        .limit(500)
-    ).all()
+    """``project_id`` limits recall to that project's facts plus general ones."""
+    stmt = select(Memory).where(Memory.user_id == user_id)
+    if project_id is not None:
+        stmt = stmt.where(project_scope(project_id))
+    candidates = db.scalars(stmt.order_by(Memory.updated_at.desc()).limit(500)).all()
     if not candidates:
         return []
     q_emb = await embed_text(query, settings=settings)
@@ -135,6 +135,11 @@ async def retrieve_memories(
             mem.last_used_at = now
         db.flush()
     return picked
+
+
+def project_scope(project_id: int):
+    """SQL filter: memories of this project, plus general (project-less) ones."""
+    return or_(Memory.project_id == project_id, Memory.project_id.is_(None))
 
 
 def _normalise_kind(kind: str) -> str:
@@ -152,8 +157,13 @@ async def remember(
     conversation_id: Optional[int] = None,
     pinned: bool = False,
     settings: Optional[Settings] = None,
+    project_id: Optional[int] = None,
 ) -> Optional[Memory]:
-    """Store a fact, or update the closest existing fact if it says the same thing."""
+    """Store a fact, or update the closest existing fact if it says the same thing.
+
+    With ``project_id`` the fact belongs to that project and only replaces
+    facts of the same project, so one startup never overwrites another's.
+    """
     cfg = settings or get_settings()
     text = re.sub(r"\s+", " ", (content or "")).strip()[:500]
     if len(text) < 4:
@@ -161,9 +171,10 @@ async def remember(
     kind = _normalise_kind(kind)
     emb = await embed_text(text, settings=cfg)
 
-    existing = db.scalars(
-        select(Memory).where(Memory.user_id == user_id, Memory.kind == kind).order_by(Memory.updated_at.desc()).limit(200)
-    ).all()
+    same = select(Memory).where(Memory.user_id == user_id, Memory.kind == kind)
+    if project_id is not None:
+        same = same.where(Memory.project_id == project_id)
+    existing = db.scalars(same.order_by(Memory.updated_at.desc()).limit(200)).all()
     new_tokens = tokens(text)
     best, best_sim = None, 0.0
     for mem in existing:
@@ -190,6 +201,7 @@ async def remember(
 
     mem = Memory(
         user_id=user_id,
+        project_id=project_id,
         kind=kind,
         content=text,
         source=source,

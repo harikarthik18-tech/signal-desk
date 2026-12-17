@@ -88,3 +88,8 @@ def get_read_db() -> Generator[Session, None, None]:
         yield db
     finally:
         db.close()
+
+
+def get_session_factory():
+    """Factory for sessions that outlive a request (background pipeline runs). Tests override it."""
+    return SessionLocal

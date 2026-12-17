@@ -146,11 +146,12 @@ async def run_turn(
     profile: Optional[Dict[str, Any]] = None,
     learn: bool = True,
     settings: Optional[Settings] = None,
+    project_id: Optional[int] = None,
 ) -> Optional[AssistantTurn]:
     """Produce the assistant reply and learn from the founder's message. None = AI unavailable."""
     cfg = settings or get_settings()
     history = _history(db, conversation.id)
-    memories = await retrieve_memories(db, user_id, message, settings=cfg)
+    memories = await retrieve_memories(db, user_id, message, settings=cfg, project_id=project_id)
     profile_block = _format_profile(profile)
     tracked = _user_db_context(db, user_id)
 
@@ -238,6 +239,7 @@ async def run_turn(
                 kind=str(item.get("kind") or "fact"),
                 conversation_id=conversation.id,
                 settings=cfg,
+                project_id=project_id,
             )
             if mem is not None and all(m.id != mem.id for m in turn.learned):
                 turn.learned.append(mem)

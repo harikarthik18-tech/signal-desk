@@ -84,7 +84,7 @@ from app.core.config import get_settings
 get_settings.cache_clear()
 
 from app.db.base import Base
-from app.db.session import build_engine, get_db, get_read_db
+from app.db.session import build_engine, get_db, get_read_db, get_session_factory
 from app.main import create_app
 import app.models  # noqa: F401
 
@@ -140,6 +140,7 @@ def client(db_session: Session) -> Generator[TestClient, None, None]:
 
     app.dependency_overrides[get_db] = _override_get_db
     app.dependency_overrides[get_read_db] = _override_get_db
+    app.dependency_overrides[get_session_factory] = lambda: _TestingSessionLocal
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()

@@ -21,7 +21,6 @@ from app.services.ai_analyzer import (
     get_default_circuit_breaker,
 )
 from app.services.extractor import extract_readable_text
-from app.services.integrations import langfuse
 from app.services.tavily import tavily_search
 from app.services.url_guard import validate_public_url
 
@@ -118,7 +117,6 @@ async def _run_llm(
     for base_url, model, api_key in candidates:
         if not model:
             continue
-        started = langfuse.now()
         try:
             output = await _call_ollama_chat(
                 base_url=base_url,
@@ -133,15 +131,6 @@ async def _run_llm(
                 settings=settings,
                 redis_url=settings.resolved_redis_url(),
                 api_key=api_key or None,
-            )
-            langfuse.record_generation(
-                name="json" if json_mode else "reply",
-                model=model,
-                system_prompt=system_prompt,
-                user_prompt=user_prompt,
-                output=output,
-                started=started,
-                ended=langfuse.now(),
             )
             return output
         except Exception as exc:

@@ -41,6 +41,8 @@ class Settings(BaseSettings):
 
     jwt_secret_key: str = _DEV_DEFAULT_JWT_SECRET
     jwt_algorithm: str = "HS256"
+    # Fernet key for connector secrets (generate: python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())")
+    connector_encryption_key: str = ""
     access_token_expire_minutes: int = 60
 
     cors_origins: Annotated[List[str], NoDecode] = ["http://localhost:5173", "http://localhost:3000"]
@@ -57,30 +59,6 @@ class Settings(BaseSettings):
     robots_fail_closed: bool = True
     playwright_fallback_enabled: bool = True
     playwright_timeout_ms: int = 15000
-
-    # Background jobs, scheduler & DLQ (Phase 3)
-    celery_broker_url: str = ""
-    celery_result_backend: str = ""
-    celery_task_always_eager: bool = False
-    celery_max_retries: int = 3
-    celery_retry_backoff_seconds: int = 2
-    dlq_queue_name: str = "signaldesk.dlq"
-    dlq_redis_list_key: str = "signaldesk:dlq:jobs"
-    scan_lock_ttl_seconds: int = 300
-    weekly_scan_day_of_week: str = "mon"
-    weekly_scan_hour: int = 2
-    weekly_scan_minute: int = 0
-
-    # Temporal research-workflow orchestration (optional, feature-flagged).
-    # Celery+Redis remain the execution engine for scans; Temporal only
-    # orchestrates long-running Research Agent workflows with human review.
-    # Disabled by default: when False, research-workflow endpoints return
-    # 503 and the frontend falls back to its local generator.
-    temporal_enabled: bool = False
-    temporal_address: str = "localhost:7233"
-    temporal_namespace: str = "default"
-    temporal_task_queue: str = "signaldesk-research"
-    temporal_review_timeout_days: int = 7
 
     # AI analysis (Phase 4: Groq cloud + optional Ollama fallback)
     groq_api_key: str = ""
@@ -99,15 +77,6 @@ class Settings(BaseSettings):
 
     # ---- Integrations (each is off until its key is set) -------------------
     app_public_url: str = "http://localhost:5173"
-    # Telegram approvals bot (token from @BotFather)
-    telegram_bot_token: str = ""
-    telegram_api_base: str = "https://api.telegram.org"
-    # Slack incoming webhook for new-finding notifications
-    slack_webhook_url: str = ""
-    # Groq Whisper speech-to-text (uses groq_api_key)
-    groq_whisper_model: str = "whisper-large-v3-turbo"
-    groq_whisper_api_key: str = ""  # optional; falls back to groq_api_key
-    meeting_max_upload_mb: int = 25
     # Jina Reader (clean page text; key optional, raises the free rate limit)
     jina_reader_enabled: bool = True
     jina_api_key: str = ""
@@ -124,10 +93,6 @@ class Settings(BaseSettings):
     google_service_account_file: str = ""
     google_sheets_spreadsheet_id: str = ""
     google_calendar_id: str = ""
-    # Langfuse LLM observability
-    langfuse_public_key: str = ""
-    langfuse_secret_key: str = ""
-    langfuse_host: str = "https://cloud.langfuse.com"
     # Sentry error monitoring
     sentry_dsn: str = ""
     sentry_traces_sample_rate: float = 0.0
@@ -165,20 +130,6 @@ class Settings(BaseSettings):
 
     def resolved_ollama_secondary_url(self) -> str:
         return self.ollama_secondary_url or self.ollama_base_url
-
-    def resolved_celery_broker_url(self) -> str:
-        url = self.celery_broker_url or self.resolved_redis_url()
-        if url.startswith("rediss://") and "ssl_cert_reqs=" not in url:
-            sep = "&" if "?" in url else "?"
-            return f"{url}{sep}ssl_cert_reqs=CERT_REQUIRED"
-        return url
-
-    def resolved_celery_result_backend(self) -> str:
-        url = self.celery_result_backend or self.resolved_redis_url()
-        if url.startswith("rediss://") and "ssl_cert_reqs=" not in url:
-            sep = "&" if "?" in url else "?"
-            return f"{url}{sep}ssl_cert_reqs=CERT_REQUIRED"
-        return url
 
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),

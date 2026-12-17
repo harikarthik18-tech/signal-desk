@@ -61,7 +61,7 @@ function Wordmark() {
   );
 }
 
-export function LandingPage({ onLogin, onGetStarted }) {
+export function LandingPage({ onLogin, onGetStarted, onDemo }) {
   return (
     <div className="min-h-screen bg-surface text-fg">
       {/* Top navigation */}
@@ -120,6 +120,11 @@ export function LandingPage({ onLogin, onGetStarted }) {
               <button type="button" onClick={onLogin} className="btn btn-secondary h-10 px-4">
                 Log In
               </button>
+              {onDemo && (
+                <button type="button" onClick={onDemo} className="btn btn-ghost h-10 px-4">
+                  Try the demo
+                </button>
+              )}
             </div>
 
             <ul className="mt-10 flex flex-wrap gap-x-6 gap-y-2 text-sm text-fg-muted">

@@ -42,4 +42,15 @@ SignalDesk AI runs as two Railway services from the same GitHub repository (auto
 | --- | --- |
 | `VITE_API_BASE_URL` | `https://<your-backend-service>.up.railway.app` (baked at build time via `ARG VITE_API_BASE_URL`) |
 
+## 3. Auto-Deploying on GitHub Push
+
+You can deploy automatically on push to `main` or `dev-harik` in either of two ways:
+
+1. **Railway Native GitHub Integration (no extra tokens needed):**
+   - Connect `harikarthik18-tech/signal-desk` in the Railway Dashboard for each service with **Root Directory** set to `backend` or `frontend`.
+   - Railway reads [backend/railway.json](../backend/railway.json) and [frontend/railway.json](../frontend/railway.json) automatically (`watchPatterns` ensures each service only rebuilds when its folder changes).
+2. **GitHub Actions Deploy Workflow (runs Railway CLI on Ubuntu, bypassing Windows binary restrictions):**
+   - Defined in [.github/workflows/deploy-railway.yml](../.github/workflows/deploy-railway.yml).
+   - Add a **Project Token** from Railway as GitHub repository secret `RAILWAY_TOKEN` (and optionally repo variables `RAILWAY_BACKEND_SERVICE` / `RAILWAY_FRONTEND_SERVICE` if your Railway service names differ from `backend` / `frontend`).
+
 > After the frontend deploys, copy its public Railway URL into the backend's `CORS_ORIGINS` variable.

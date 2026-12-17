@@ -1,73 +1,140 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { fetchDashboard } from "./api/client";
 import { Layout } from "./components/Layout";
-import { LoadingState } from "./components/StateViews";
+import { ErrorBanner, LoadingState } from "./components/StateViews";
 import { AuthProvider, useAuth } from "./context/AuthContext";
-import { countPendingDrafts } from "./components/AgentDraftReview";
-import { AiStudioPage } from "./pages/AiStudioPage";
+import { ProjectProvider, useProjects } from "./context/ProjectContext";
+import { ACTIVE, RunProvider, SECTIONS, useRun } from "./context/RunContext";
+import { OverviewPage, SectionPage } from "./pages/ResultPages";
+import { HistoryPage } from "./pages/HistoryPage";
+import { ReportPage } from "./pages/ReportPage";
+import { ReviewPage } from "./pages/ReviewPage";
+import { AccountPage } from "./pages/AccountPage";
+import { ArrowLeft } from "lucide-react";
 import { AssistantPage } from "./pages/AssistantPage";
-import { KnowledgeHubPage } from "./pages/KnowledgeHubPage";
-import { IntegrationsPage } from "./pages/IntegrationsPage";
-import { MeetingNotesPage } from "./pages/MeetingNotesPage";
-import { CompetitorsPage } from "./pages/CompetitorsPage";
-import { CustomerInsightsPage } from "./pages/CustomerInsightsPage";
+import { ChatPage } from "./pages/ChatPage";
+import { ConnectorsPage } from "./pages/ConnectorsPage";
+import { WhatIKnowPage } from "./pages/WhatIKnowPage";
 import { HelpPage } from "./pages/HelpPage";
-import { OpportunityDiscoveryPage } from "./pages/OpportunityDiscoveryPage";
-import { ResearchAgentPage } from "./pages/ResearchAgentPage";
-import { SavedResearchPage } from "./pages/SavedResearchPage";
-import { SettingsPage } from "./pages/SettingsPage";
-import { StartupProfilePage } from "./pages/StartupProfilePage";
-import { DashboardPage } from "./pages/DashboardPage";
+import { KnowledgeHubPage } from "./pages/KnowledgeHubPage";
 import { LandingPage } from "./pages/LandingPage";
 import { LoginPage } from "./pages/LoginPage";
-import { ReportsPage } from "./pages/ReportsPage";
-import { ResearchChatPage } from "./pages/ResearchChatPage";
-import { ReviewQueuePage } from "./pages/ReviewQueuePage";
+import { PlaceholderView, VIEW_COPY } from "./pages/PlaceholderView";
 
-export function AuthenticatedShell() {
-  const { user, initializing, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState("assistant");
+/** Sidebar badges: spinner while a section is being worked on, then its finding count. */
+function runBadges(run) {
+  const badges = { report: "locked" };
+  if (!run) return badges;
+  if (["reviewed", "approved", "exported"].includes(run.review_state)) delete badges.report;
+  const active = ACTIVE.includes(run.status);
+  for (const s of SECTIONS) {
+    const st = run.sections?.[s]?.status;
+    if (active && (!st || ["queued", "running", "analyzed"].includes(st))) badges[s] = "running";
+    else if (st === "unavailable" || st === "failed") badges[s] = "!";
+    else badges[s] = run.counts?.[s] || 0;
+  }
+  if (active) badges.chat = "running";
+  if (run.pending_review) badges.reviews = run.pending_review;
+  return badges;
+}
+
+function Workspace() {
+  const { user, logout } = useAuth();
+  const { currentProject, loading, error } = useProjects();
+  const runCtx = useRun();
+  const wasActive = React.useRef(false);
+  const [activeTab, setActiveTab] = useState("chat");
   const [conversationId, setConversationId] = useState(null);
+  const [chatKey, setChatKey] = useState(0);
+
   const openConversation = useCallback((id) => {
     setConversationId(id);
-    setActiveTab("assistant");
+    setActiveTab("chat");
   }, []);
-  // Pages sent from the browser extension arrive as ?save=<url>&title=<title>.
-  const [incomingMessage] = useState(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const url = params.get("save");
-      if (!url) return "";
-      const title = params.get("title") || "";
-      const selection = params.get("text") || "";
-      window.history.replaceState(null, "", window.location.pathname);
-      return [
-        `Look at this page${title ? ` ("${title}")` : ""}: ${url}`,
-        selection ? `\nThe part I care about: "${selection.slice(0, 1000)}"` : "",
-        "\nWhat matters here for my startup, and should I track it as a competitor?",
-      ].join("");
-    } catch {
-      return "";
+
+  const backToChat = useCallback(() => {
+    setConversationId(null);
+    setChatKey((k) => k + 1);
+    setActiveTab("chat");
+  }, []);
+
+  // "+ Run new analysis" starts the pipeline and shows its progress in Chat.
+  const startNew = useCallback(() => {
+    backToChat();
+    if (!runCtx.active) runCtx.start().catch(() => {});
+  }, [backToChat, runCtx]);
+
+  // The checkpoint opens on its own when an analysis finishes while you watch it in Chat.
+  useEffect(() => {
+    const status = runCtx.run?.status;
+    const active = ACTIVE.includes(status);
+    if (wasActive.current && !active && ["completed", "partial"].includes(status) && runCtx.run?.pending_review > 0) {
+      setActiveTab((tab) => (tab === "chat" ? "reviews" : tab));
     }
-  });
-  const [pendingCount, setPendingCount] = useState(0);
+    wasActive.current = active;
+  }, [runCtx.run?.status, runCtx.run?.pending_review]);
+
+  // Switching project returns to that project's chat (ChatPage is keyed by project).
+  useEffect(() => {
+    if (!currentProject?.id) return;
+    setConversationId(null);
+    setActiveTab("chat");
+  }, [currentProject?.id]);
+
+  return (
+    <Layout
+      activeTab={activeTab}
+      onSelectTab={setActiveTab}
+      badges={runBadges(runCtx.run)}
+      user={user}
+      onLogout={logout}
+      onNewAnalysis={startNew}
+    >
+      {loading ? (
+        <LoadingState message="Loading your projects..." />
+      ) : error ? (
+        <ErrorBanner message={error} onRetry={() => window.location.reload()} />
+      ) : (
+        <>
+          {activeTab === "chat" &&
+            (conversationId ? (
+              // A past conversation opened from the Knowledge Hub.
+              <div className="space-y-3">
+                <button type="button" className="btn btn-ghost btn-sm" onClick={backToChat}>
+                  <ArrowLeft aria-hidden="true" /> Back to project chat
+                </button>
+                <AssistantPage
+                  key={conversationId}
+                  conversationId={conversationId}
+                  onConversationChange={setConversationId}
+                  onNavigate={setActiveTab}
+                />
+              </div>
+            ) : (
+              <ChatPage key={`${currentProject?.id}-${chatKey}`} onNavigate={setActiveTab} />
+            ))}
+          {activeTab === "know" && <WhatIKnowPage onNavigate={setActiveTab} />}
+          {activeTab === "connectors" && <ConnectorsPage />}
+          {activeTab === "knowledge" && <KnowledgeHubPage onOpenConversation={openConversation} />}
+          {activeTab === "account" && <AccountPage />}
+          {activeTab === "help" && <HelpPage />}
+          {activeTab === "overview" && <OverviewPage onNavigate={setActiveTab} onStart={startNew} />}
+          {SECTIONS.includes(activeTab) && <SectionPage key={activeTab} section={activeTab} onStart={startNew} />}
+          {activeTab === "reviews" && <ReviewPage onNavigate={setActiveTab} onStart={startNew} />}
+          {activeTab === "report" && <ReportPage onNavigate={setActiveTab} />}
+          {activeTab === "history" && <HistoryPage onNavigate={setActiveTab} />}
+          {VIEW_COPY[activeTab] && !SECTIONS.includes(activeTab) && !["overview", "reviews", "report", "history"].includes(activeTab) && (
+            <PlaceholderView view={activeTab} onStart={startNew} />
+          )}
+        </>
+      )}
+    </Layout>
+  );
+}
+
+export function AuthenticatedShell() {
+  const { user, initializing, enterDemo } = useAuth();
   // Landing page first for logged-out visitors; auth opens on demand.
   const [authView, setAuthView] = useState(null); // null | "login" | "register"
-
-  const refreshPendingCount = useCallback(async () => {
-    if (!user) return;
-    try {
-      const dash = await fetchDashboard();
-      setPendingCount((dash?.counts?.pending_reviews_count || 0) + countPendingDrafts());
-    } catch {
-      setPendingCount(countPendingDrafts());
-      // Non-blocking badge refresh
-    }
-  }, [user]);
-
-  useEffect(() => {
-    refreshPendingCount();
-  }, [refreshPendingCount, activeTab]);
 
   if (initializing) {
     return (
@@ -85,6 +152,7 @@ export function AuthenticatedShell() {
         <LandingPage
           onLogin={() => setAuthView("login")}
           onGetStarted={() => setAuthView("register")}
+          onDemo={() => enterDemo().catch(() => setAuthView("login"))}
         />
       );
     }
@@ -92,40 +160,11 @@ export function AuthenticatedShell() {
   }
 
   return (
-    <Layout
-      activeTab={activeTab}
-      onSelectTab={setActiveTab}
-      pendingReviewsCount={pendingCount}
-      user={user}
-      onLogout={logout}
-    >
-      {activeTab === "assistant" && (
-        <AssistantPage
-          conversationId={conversationId}
-          initialMessage={incomingMessage}
-          onConversationChange={setConversationId}
-          onNavigate={setActiveTab}
-        />
-      )}
-      {activeTab === "knowledge" && <KnowledgeHubPage onOpenConversation={openConversation} />}
-      {activeTab === "meetings" && <MeetingNotesPage onOpenConversation={openConversation} onNavigate={setActiveTab} />}
-      {activeTab === "integrations" && <IntegrationsPage />}
-      {activeTab === "dashboard" && <DashboardPage onNavigate={setActiveTab} />}
-      {activeTab === "agent" && <ResearchAgentPage onNavigate={setActiveTab} />}
-      {activeTab === "market" && <AiStudioPage initialActivity="market" onNavigate={setActiveTab} />}
-      {activeTab === "customers" && <CustomerInsightsPage />}
-      {activeTab === "opportunities" && <OpportunityDiscoveryPage />}
-      {activeTab === "competitors" && <CompetitorsPage />}
-      {activeTab === "reviews" && (
-        <ReviewQueuePage onReviewed={refreshPendingCount} />
-      )}
-      {activeTab === "reports" && <ReportsPage />}
-      {activeTab === "saved" && <SavedResearchPage onNavigate={setActiveTab} />}
-      {activeTab === "profile" && <StartupProfilePage />}
-      {activeTab === "settings" && <SettingsPage />}
-      {activeTab === "help" && <HelpPage />}
-      {activeTab === "chat" && <ResearchChatPage />}
-    </Layout>
+    <ProjectProvider>
+      <RunProvider>
+        <Workspace />
+      </RunProvider>
+    </ProjectProvider>
   );
 }
 

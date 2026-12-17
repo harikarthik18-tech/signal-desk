@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Loader2, PlayCircle } from "lucide-react";
 import { extractErrorMessage } from "../api/client";
 import { ErrorBanner } from "../components/StateViews";
 import { Notice } from "../components/ui";
@@ -18,8 +18,12 @@ function GoogleIcon() {
   );
 }
 
+// Google sign-in stays hidden until it is configured.
+const GOOGLE_AUTH_ENABLED = import.meta.env.VITE_GOOGLE_AUTH_ENABLED === "true";
+
 export function LoginPage({ initialMode = "login", onBack }) {
-  const { login, register } = useAuth();
+  const { login, register, enterDemo } = useAuth();
+  const [demoLoading, setDemoLoading] = useState(false);
   const [mode, setMode] = useState(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -51,6 +55,17 @@ export function LoginPage({ initialMode = "login", onBack }) {
       setError(extractErrorMessage(err, "Authentication failed."));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const tryDemo = async () => {
+    setError("");
+    setDemoLoading(true);
+    try {
+      await enterDemo();
+    } catch (err) {
+      setError(extractErrorMessage(err, "The demo is unavailable right now."));
+      setDemoLoading(false);
     }
   };
 
@@ -107,7 +122,7 @@ export function LoginPage({ initialMode = "login", onBack }) {
             <p className="mt-1 text-sm text-fg-muted">
               {mode === "login"
                 ? "Enter your email and password to continue."
-                : "Start tracking competitors in a few minutes."}
+                : "Takes 20 seconds. Your name goes on the reports you export."}
             </p>
 
             <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -123,6 +138,7 @@ export function LoginPage({ initialMode = "login", onBack }) {
                     id="auth-fullname"
                     type="text"
                     autoComplete="name"
+                    required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     className="input"
@@ -214,14 +230,23 @@ export function LoginPage({ initialMode = "login", onBack }) {
 
             <button
               type="button"
-              onClick={() =>
-                setNotice("Google sign-in isn't available yet. Please log in with your email instead.")
-              }
+              onClick={tryDemo}
+              disabled={demoLoading}
               className="btn btn-secondary btn-block h-10"
             >
-              <GoogleIcon />
-              Continue with Google
+              {demoLoading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <PlayCircle aria-hidden="true" />}
+              Try the demo (no sign-up)
             </button>
+            {GOOGLE_AUTH_ENABLED && (
+              <button
+                type="button"
+                onClick={() => setNotice("Google sign-in isn't available yet. Please log in with your email instead.")}
+                className="btn btn-secondary btn-block mt-2 h-10"
+              >
+                <GoogleIcon />
+                Continue with Google
+              </button>
+            )}
 
             <p className="mt-6 text-center text-sm text-fg-muted">
               {mode === "login" ? (
