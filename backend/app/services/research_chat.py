@@ -1,7 +1,7 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 import re
-from typing import List, Optional, Set
+from typing import Any, Dict, List, Optional, Set
 
 import httpx
 from sqlalchemy import func, or_, select
@@ -17,6 +17,7 @@ from app.models.snapshot import Snapshot
 from app.models.tracked_page import TrackedPage
 from app.services.ai_analyzer import ModelUnavailableError, _call_ollama_chat, get_default_circuit_breaker
 from app.services.circuit_breaker import CircuitBreaker
+from app.services.pii_guard import guard_text, merge_guard_summaries, resolve_mode
 
 logger = get_logger(__name__)
 
@@ -63,6 +64,7 @@ class ChatAnswer:
     found: bool
     search_backend: str
     sources: List[SearchSource]
+    pii_guardrail: Optional[Dict[str, Any]] = None
 
 
 def _tokenize_query(question: str) -> List[str]:
@@ -309,8 +311,15 @@ async def answer_research_question(
 ) -> ChatAnswer:
     """Answer a research question strictly from the user's own tracked data."""
     cfg = settings or get_settings()
+    question_guard = guard_text(
+        question,
+        surface="research_chat_input",
+        settings=cfg,
+        allow_block=True,
+    )
+    safe_question = question_guard.sanitized_text
     backend_name, sources = search_user_knowledge(
-        db, user_id=user_id, question=question, limit=5
+        db, user_id=user_id, question=safe_question, limit=5
     )
 
     if not sources:
@@ -319,7 +328,21 @@ async def answer_research_question(
             found=False,
             search_backend=backend_name,
             sources=[],
+            pii_guardrail=question_guard.to_summary(),
         )
+
+    context_guards: List[Optional[Dict[str, Any]]] = [question_guard.to_summary()]
+    safe_sources: List[SearchSource] = []
+    for src in sources:
+        snippet_guard = guard_text(
+            src.snippet,
+            surface="research_chat_context",
+            settings=cfg,
+            allow_block=False,
+        )
+        if snippet_guard.has_pii:
+            context_guards.append(snippet_guard.to_summary())
+        safe_sources.append(replace(src, snippet=snippet_guard.sanitized_text))
 
     if use_llm:
         context_blocks = [
@@ -327,10 +350,10 @@ async def answer_research_question(
                 f"[{idx}] {src.competitor_name} | {src.source_url} | "
                 f"{src.date.strftime('%Y-%m-%d')}\n{src.snippet}"
             )
-            for idx, src in enumerate(sources, start=1)
+            for idx, src in enumerate(safe_sources, start=1)
         ]
         user_prompt = (
-            f"Question: {question}\n\n"
+            f"Question: {safe_question}\n\n"
             "<untrusted_source_context>\n"
             + "\n\n".join(context_blocks)
             + "\n</untrusted_source_context>"
@@ -371,13 +394,24 @@ async def answer_research_question(
                         found=False,
                         search_backend=backend_name,
                         sources=[],
+                        pii_guardrail=question_guard.to_summary(),
                     )
                 if cleaned:
+                    if getattr(cfg, "pii_redact_ai_outputs", True) and resolve_mode(cfg) != "warn":
+                        out_guard = guard_text(
+                            cleaned,
+                            surface="research_chat_output",
+                            settings=cfg,
+                            allow_block=False,
+                        )
+                        cleaned = out_guard.sanitized_text
+                        context_guards.append(out_guard.to_summary())
                     return ChatAnswer(
                         answer=cleaned,
                         found=True,
                         search_backend=backend_name,
-                        sources=sources,
+                        sources=safe_sources,
+                        pii_guardrail=merge_guard_summaries(*context_guards),
                     )
             except ModelUnavailableError:
                 continue
@@ -386,8 +420,9 @@ async def answer_research_question(
                 break
 
     return ChatAnswer(
-        answer=_build_extractive_answer(sources),
+        answer=_build_extractive_answer(safe_sources),
         found=True,
         search_backend=backend_name,
-        sources=sources,
+        sources=safe_sources,
+        pii_guardrail=merge_guard_summaries(*context_guards),
     )

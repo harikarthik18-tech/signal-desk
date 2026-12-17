@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from "react";
 import { FileUp, MessageSquareQuote, Trash2 } from "lucide-react";
+import { CustomerDiscovery } from "../components/CustomerDiscovery";
 import { EmptyState } from "../components/StateViews";
-import { CardHeader, PageHeader } from "../components/ui";
+import { CardHeader, PageHeader, PiiGuardNotice } from "../components/ui";
+import { scanClientPii } from "../lib/piiGuard";
 import { loadCustomerInsights, saveCustomerInsights } from "../lib/researchStore";
 
 const POSITIVE = ["love", "great", "easy", "fast", "helpful", "excellent", "amazing", "recommend", "perfect", "smooth", "best", "good"];
@@ -78,7 +80,9 @@ export function CustomerInsightsPage() {
   };
 
   const handleAnalyze = () => {
-    const analysis = analyzeFeedback(text);
+    const pii = scanClientPii(text);
+    const analysis = analyzeFeedback(pii.sanitizedText);
+    analysis.piiGuardrail = pii.summary;
     setResult(analysis);
     persist([analysis, ...saved].slice(0, 20));
   };
@@ -97,6 +101,8 @@ export function CustomerInsightsPage() {
         title="Customer Insights"
         description="Paste customer reviews or upload a feedback CSV. Themes, sentiment, feature requests and personas are grouped automatically, with the exact feedback lines as evidence."
       />
+
+      <CustomerDiscovery />
 
       <section className="card">
         <div className="card-body">
@@ -131,7 +137,9 @@ export function CustomerInsightsPage() {
       </section>
 
       {shown ? (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="space-y-4">
+          {shown.piiGuardrail?.detected && <PiiGuardNotice guard={shown.piiGuardrail} />}
+          <div className="grid gap-6 lg:grid-cols-2">
           <section className="card">
             <CardHeader title="Common problems & themes" />
             <div className="card-body space-y-6">
@@ -217,6 +225,7 @@ export function CustomerInsightsPage() {
               </p>
             </div>
           </section>
+          </div>
         </div>
       ) : (
         <EmptyState

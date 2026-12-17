@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import * as apiClient from "../api/client";
@@ -31,6 +31,39 @@ vi.mock("../api/client", async () => {
     generateReport: vi.fn(),
     askResearchChat: vi.fn(),
     onboardStartup: vi.fn(),
+    sendAssistantMessage: vi.fn(),
+    listConversations: vi.fn().mockResolvedValue([]),
+    getConversation: vi.fn(),
+    deleteConversation: vi.fn(),
+    listMemories: vi.fn().mockResolvedValue([]),
+    addMemory: vi.fn(),
+    updateMemory: vi.fn(),
+    deleteMemory: vi.fn(),
+    fetchIntegrationStatus: vi.fn().mockResolvedValue([]),
+    linkTelegram: vi.fn(),
+    unlinkTelegram: vi.fn(),
+    testTelegram: vi.fn(),
+    transcribeMeeting: vi.fn(),
+    summarizeMeeting: vi.fn(),
+    searchCustomerConversations: vi.fn(),
+    exportToIntegration: vi.fn(),
+    fetchUpcomingMeetings: vi.fn(),
+    prepareMeetingBrief: vi.fn(),
+    draftOutreachEmail: vi.fn(),
+    fetchGuardrailStatus: vi.fn().mockResolvedValue({
+      enabled: true,
+      mode: "redact",
+      redact_ai_outputs: true,
+      supported_entities: [{ id: "email", label: "Email address", enabled: true }],
+    }),
+    scanPiiText: vi.fn(),
+    fetchKnowledgeSummary: vi.fn().mockResolvedValue({
+      conversations: 0,
+      messages: 0,
+      memories: 0,
+      by_kind: {},
+      embedding_provider: "none",
+    }),
   };
 });
 
@@ -144,6 +177,9 @@ describe("SignalDesk AI Phase 5 UI", () => {
     });
     const signInButtons = screen.getAllByRole("button", { name: "Log In" });
     fireEvent.click(signInButtons[signInButtons.length - 1]);
+
+    // Conversation is the home screen; open the Dashboard from the sidebar.
+    fireEvent.click((await screen.findAllByRole("button", { name: "Dashboard" }))[0]);
 
     // Dashboard renders changes and warnings
     await waitFor(() => {
@@ -271,6 +307,7 @@ describe("SignalDesk AI Phase 5 UI", () => {
     apiClient.fetchDashboard.mockRejectedValue(new Error("Backend unreachable"));
 
     render(<App />);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Dashboard" }))[0]);
 
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent("Backend unreachable");
@@ -372,6 +409,10 @@ describe("SignalDesk AI Phase 5 UI", () => {
     );
 
     for (const label of [
+      "Ask SignalDesk",
+      "Knowledge Hub",
+      "Meeting Notes",
+      "Integrations",
       "Dashboard",
       "AI Research Agent",
       "Market Research",
@@ -547,5 +588,244 @@ describe("SignalDesk AI Phase 5 UI", () => {
     expect(screen.getByRole("link", { name: "https://example.com/qb" })).toHaveAttribute("rel", "noopener noreferrer");
     expect(container.querySelector("strong")).toHaveTextContent("Research Summary");
     expect(container.querySelector("script")).toBeNull();
+  });
+
+  it("chats conversationally, learns from the founder and lets them undo it", async () => {
+    apiClient.sendAssistantMessage.mockResolvedValue({
+      conversation: { id: 5, title: "Invoicing app", created: true },
+      user_message: { id: 10, role: "user", content: "I sell invoicing software to freelancers in India", meta: {}, created_at: new Date().toISOString() },
+      assistant_message: {
+        id: 11,
+        role: "assistant",
+        content: "## Competitors\n- **FreshBooks**",
+        meta: {
+          intent: "market",
+          deliverable: true,
+          suggestions: ["Compare their pricing"],
+          sources: [{ title: "Alt list", url: "https://example.com/alts" }],
+          learned: [{ id: 99, kind: "customer", content: "The founder sells to freelancers in India." }],
+          profile_updates: { targetLocation: "India" },
+          used_memories: 0,
+        },
+        created_at: new Date().toISOString(),
+      },
+      learned: [{ id: 99, kind: "customer", content: "The founder sells to freelancers in India." }],
+      profile_updates: { targetLocation: "India" },
+      competitors: ["FreshBooks"],
+      intent: "market",
+      deliverable: true,
+      suggestions: ["Compare their pricing"],
+      sources: [],
+    });
+    apiClient.deleteMemory.mockResolvedValue();
+    const onConversationChange = vi.fn();
+    const { AssistantPage } = await import("../pages/AssistantPage");
+    render(<AssistantPage onConversationChange={onConversationChange} />);
+
+    expect(screen.getByRole("heading", { name: "How can I help?" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Message SignalDesk"), {
+      target: { value: "I sell invoicing software to freelancers in India" },
+    });
+    fireEvent.keyDown(screen.getByLabelText("Message SignalDesk"), { key: "Enter" });
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Competitors" })).toBeInTheDocument();
+    });
+    expect(apiClient.sendAssistantMessage).toHaveBeenCalledWith({
+      content: "I sell invoicing software to freelancers in India",
+      conversation_id: undefined,
+      profile: {},
+      learn: true,
+    });
+    expect(onConversationChange).toHaveBeenCalledWith(5);
+
+    // Learning is applied to the profile and shown, with a way back.
+    const profile = JSON.parse(localStorage.getItem("signaldesk_startup_profile"));
+    expect(profile.targetLocation).toBe("India");
+    expect(profile.competitors).toEqual(["FreshBooks"]);
+    fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
+    expect(JSON.parse(localStorage.getItem("signaldesk_startup_profile"))).toEqual({});
+    fireEvent.click(screen.getByRole("button", { name: /Forget/ }));
+    await waitFor(() => expect(apiClient.deleteMemory).toHaveBeenCalledWith(99));
+
+    // Work products go to the human checkpoint only when the founder says so.
+    fireEvent.click(screen.getByRole("button", { name: /Send to Review Center/ }));
+    const runs = JSON.parse(localStorage.getItem("signaldesk_agent_runs"));
+    expect(runs[0]).toMatchObject({ activity: "market", status: "draft" });
+    expect(screen.getByRole("button", { name: "Compare their pricing" })).toBeInTheDocument();
+  });
+
+  it("pauses learning from the switch", async () => {
+    apiClient.sendAssistantMessage.mockRejectedValue(new Error("AI down"));
+    const { AssistantPage } = await import("../pages/AssistantPage");
+    render(<AssistantPage />);
+    fireEvent.click(screen.getByRole("switch"));
+    expect(localStorage.getItem("signaldesk_learning_enabled")).toBe("false");
+    fireEvent.change(screen.getByLabelText("Message SignalDesk"), { target: { value: "hello" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("AI down"));
+    expect(apiClient.sendAssistantMessage).toHaveBeenCalledWith(expect.objectContaining({ learn: false }));
+    expect(screen.getByLabelText("Message SignalDesk")).toHaveValue("hello");
+  });
+
+  it("Knowledge Hub lists, pins and deletes learned knowledge", async () => {
+    apiClient.fetchKnowledgeSummary.mockResolvedValue({
+      conversations: 2,
+      messages: 8,
+      memories: 1,
+      by_kind: { competitor: 1 },
+      embedding_provider: "gemini",
+    });
+    apiClient.listMemories.mockResolvedValue([
+      {
+        id: 3,
+        kind: "competitor",
+        content: "FreshBooks is the main competitor.",
+        source: "conversation",
+        conversation_id: 5,
+        pinned: false,
+        use_count: 2,
+        updated_at: new Date().toISOString(),
+      },
+    ]);
+    apiClient.updateMemory.mockResolvedValue({});
+    apiClient.deleteMemory.mockResolvedValue();
+    const onOpenConversation = vi.fn();
+    const { KnowledgeHubPage } = await import("../pages/KnowledgeHubPage");
+    render(<KnowledgeHubPage onOpenConversation={onOpenConversation} />);
+
+    await waitFor(() => expect(screen.getByText("FreshBooks is the main competitor.")).toBeInTheDocument());
+    expect(screen.getByText("Meaning-based search (gemini)")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Pin" }));
+    await waitFor(() => expect(apiClient.updateMemory).toHaveBeenCalledWith(3, { pinned: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Open chat" }));
+    expect(onOpenConversation).toHaveBeenCalledWith(5);
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(apiClient.deleteMemory).toHaveBeenCalledWith(3));
+  });
+
+  it("Integrations page shows status and links Telegram", async () => {
+    apiClient.fetchIntegrationStatus.mockResolvedValue([
+      { id: "telegram", name: "Telegram approvals", enabled: true, connected: false, env: ["TELEGRAM_BOT_TOKEN"] },
+      { id: "reddit", name: "Reddit", enabled: false, env: ["REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET"] },
+    ]);
+    apiClient.linkTelegram.mockResolvedValue({ code: "1-abc", bot_username: "sd_bot", link: "https://t.me/sd_bot?start=1-abc" });
+    const { IntegrationsPage } = await import("../pages/IntegrationsPage");
+    render(<IntegrationsPage />);
+    await waitFor(() => expect(screen.getByText("Telegram approvals")).toBeInTheDocument());
+    expect(screen.getByText("REDDIT_CLIENT_SECRET")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Connect Telegram/ }));
+    await waitFor(() => expect(screen.getByRole("link", { name: /@sd_bot/ })).toHaveAttribute("href", "https://t.me/sd_bot?start=1-abc"));
+  });
+
+  it("Meeting Notes summarises a transcript and saves only the facts the founder keeps", async () => {
+    apiClient.summarizeMeeting.mockResolvedValue({
+      conversation_id: 8,
+      title: "Call with Priya",
+      markdown: "## Call with Priya\n### Action items\n- Send pricing",
+      action_items: [],
+      proposed_memories: [
+        { kind: "decision", content: "Offer a 14-day trial." },
+        { kind: "customer", content: "Studios hate chasing invoices." },
+      ],
+    });
+    apiClient.addMemory.mockResolvedValue({});
+    const { MeetingNotesPage } = await import("../pages/MeetingNotesPage");
+    render(<MeetingNotesPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Paste transcript" }));
+    fireEvent.change(screen.getByLabelText("Transcript or rough notes"), {
+      target: { value: "Priya: I spend hours chasing payments every month." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create notes" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Action items" })).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /Studios hate chasing invoices/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Save selected/ }));
+    await waitFor(() => expect(screen.getByText("Saved to Knowledge Hub")).toBeInTheDocument());
+    expect(apiClient.addMemory).toHaveBeenCalledTimes(1);
+    expect(apiClient.addMemory).toHaveBeenCalledWith({ content: "Offer a 14-day trial.", kind: "decision" });
+
+    fireEvent.click(screen.getByRole("button", { name: /Send to Review Center/ }));
+    expect(JSON.parse(localStorage.getItem("signaldesk_agent_runs"))[0]).toMatchObject({ activity: "discovery", status: "draft" });
+  });
+
+  it("Customer discovery shows pain themes with source links", async () => {
+    apiClient.searchCustomerConversations.mockResolvedValue({
+      items: [{ source: "reddit", title: "r/freelance: late clients", snippet: "Always late", url: "https://www.reddit.com/r/freelance/1", score: 3 }],
+      sources: ["hackernews", "reddit"],
+      errors: {},
+      analysis: {
+        summary: "Freelancers lose hours chasing payments.",
+        pain_points: [{ theme: "Late payments", how_often: "1 post", evidence: [{ quote: "Always late", url: "https://www.reddit.com/r/freelance/1" }] }],
+      },
+    });
+    const { CustomerDiscovery } = await import("../components/CustomerDiscovery");
+    render(<CustomerDiscovery />);
+    fireEvent.change(screen.getByLabelText("What problem or customer?"), { target: { value: "late invoices" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() => expect(screen.getByText("Freelancers lose hours chasing payments.")).toBeInTheDocument());
+    expect(screen.getByText(/Late payments/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /source/ })).toHaveAttribute("href", "https://www.reddit.com/r/freelance/1");
+  });
+
+  it("Draft email opens a Gmail draft for the founder to send", async () => {
+    const fakeWin = { location: { href: "" }, close: vi.fn() };
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(fakeWin);
+    apiClient.draftOutreachEmail.mockResolvedValue({ subject: "Hello Acme", body: "Short note", to: "" });
+    localStorage.setItem(
+      "signaldesk_agent_runs",
+      JSON.stringify([{ id: "1", activity: "leads", inputs: {}, output: "Leads", status: "draft", createdAt: new Date().toISOString(),
+        leads: [{ id: "l1", company: "Acme Store", website: "https://acme.example", why_it_fits: "Sells online" }] }])
+    );
+    const { AiStudioPage } = await import("../pages/AiStudioPage");
+    render(<AiStudioPage initialActivity="leads" />);
+    fireEvent.click(screen.getByRole("button", { name: /Draft email/ }));
+    await waitFor(() => expect(fakeWin.location.href).toContain("https://mail.google.com/mail/?"));
+    expect(fakeWin.location.href).toContain("su=Hello+Acme");
+    expect(apiClient.draftOutreachEmail).toHaveBeenCalledWith({ company: "Acme Store", website: "https://acme.example", why: "Sells online" });
+    openSpy.mockRestore();
+  });
+
+  it("shows live PII warning in Assistant and redacts PII in Customer Insights and Settings scanner", async () => {
+    const { AssistantPage } = await import("../pages/AssistantPage");
+    render(<AssistantPage />);
+    fireEvent.change(screen.getByLabelText("Message SignalDesk"), {
+      target: { value: "Email alice@acme.com about pricing" },
+    });
+    expect(screen.getByText(/PII Guardrail: detected 1 Email address/i)).toBeInTheDocument();
+    cleanup();
+
+    const { CustomerInsightsPage } = await import("../pages/CustomerInsightsPage");
+    render(<CustomerInsightsPage />);
+    fireEvent.change(screen.getByLabelText(/Customer feedback/i), {
+      target: { value: "Contact bob@client.io — love the product but wish exports were faster" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Analyze feedback/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/PII Guardrail:/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/\[REDACTED_EMAIL\]/).length).toBeGreaterThan(0);
+    });
+    cleanup();
+
+    apiClient.scanPiiText.mockResolvedValue({
+      has_pii: true,
+      mode: "redact",
+      sanitized_text: "Call [REDACTED_PHONE]",
+      summary: { detected: true, action: "redacted", entity_counts: { phone: 1 } },
+      findings: [{ entity_type: "phone", label: "Phone number", preview: "***-2671" }],
+    });
+    const { AuthProvider } = await import("../context/AuthContext");
+    const { SettingsPage } = await import("../pages/SettingsPage");
+    render(
+      <AuthProvider>
+        <SettingsPage />
+      </AuthProvider>
+    );
+    await waitFor(() => expect(screen.getByText("PII Detection & Guardrails")).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText("Test PII scanner"), {
+      target: { value: "Call +1 (415) 555-2671" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Scan text/i }));
+    await waitFor(() => expect(screen.getByText("Call [REDACTED_PHONE]")).toBeInTheDocument());
   });
 });

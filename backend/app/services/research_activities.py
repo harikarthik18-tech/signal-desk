@@ -23,6 +23,7 @@ except ImportError:  # pragma: no cover - optional when TEMPORAL_ENABLED=false
     activity = _NoOpActivity()  # type: ignore[assignment]
 
 from app.core.config import get_settings
+from app.services.pii_guard import sanitize_value
 from app.services.tavily import tavily_search
 from app.services.url_guard import UnsafeURLError, validate_public_url_sync
 
@@ -42,14 +43,15 @@ def _text(inputs: dict, key: str) -> str:
 
 @activity.defn
 async def understand_objective(inputs: dict) -> dict:
+    safe_inputs, _ = sanitize_value(inputs or {}, surface="workflow_input", allow_block=False)
     return {
-        "topic": _text(inputs, "topic"),
-        "startup_name": _text(inputs, "startupName"),
-        "industry": _text(inputs, "industry"),
-        "target_location": _text(inputs, "targetLocation"),
-        "target_audience": _text(inputs, "targetAudience"),
-        "objective": _text(inputs, "objective"),
-        "instructions": _text(inputs, "instructions"),
+        "topic": _text(safe_inputs, "topic"),
+        "startup_name": _text(safe_inputs, "startupName"),
+        "industry": _text(safe_inputs, "industry"),
+        "target_location": _text(safe_inputs, "targetLocation"),
+        "target_audience": _text(safe_inputs, "targetAudience"),
+        "objective": _text(safe_inputs, "objective"),
+        "instructions": _text(safe_inputs, "instructions"),
     }
 
 
@@ -94,11 +96,12 @@ async def collect_sources(inputs: dict) -> dict:
             }
         )
     if get_settings().tavily_api_key:
+        safe_inputs, _ = sanitize_value(inputs or {}, surface="workflow_search", allow_block=False)
         query_parts = [
-            _text(inputs, "topic"),
-            _text(inputs, "industry"),
-            _text(inputs, "targetLocation"),
-            _text(inputs, "objective"),
+            _text(safe_inputs, "topic"),
+            _text(safe_inputs, "industry"),
+            _text(safe_inputs, "targetLocation"),
+            _text(safe_inputs, "objective"),
         ]
         search_query = " ".join(p for p in query_parts if p).strip()
         if search_query:

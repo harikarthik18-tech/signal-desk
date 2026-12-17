@@ -5,6 +5,7 @@ import {
   FileText,
   Lightbulb,
   Loader2,
+  Mail,
   Megaphone,
   MessageSquareQuote,
   Pencil,
@@ -13,9 +14,17 @@ import {
   UserSearch,
   X,
 } from "lucide-react";
-import { listCompetitors, runAgentActivity } from "../api/client";
+import {
+  draftOutreachEmail,
+  extractErrorMessage,
+  gmailComposeUrl,
+  listCompetitors,
+  runAgentActivity,
+} from "../api/client";
+import { ExportButtons } from "../components/ExportButtons";
 import { estimatedMinutesFor, hasProfile, profileDefaults } from "../lib/researchStore";
-import { CardHeader, Notice, PageHeader, StatusBadge } from "../components/ui";
+import { scanClientPii } from "../lib/piiGuard";
+import { CardHeader, Notice, PageHeader, PiiGuardNotice, StatusBadge } from "../components/ui";
 import { Markdown } from "../components/Markdown";
 
 /**
@@ -318,6 +327,7 @@ export function AiStudioPage({ initialActivity = "market", onNavigate }) {
     defaultsFor(ACTIVITIES.find((a) => a.id === initialActivity) || ACTIVITIES[0], profileDefaults())
   );
   const [running, setRunning] = useState(false);
+  const [runError, setRunError] = useState("");
   const [runs, setRuns] = useState(() => loadRuns());
   const [editingId, setEditingId] = useState(null);
   const [editText, setEditText] = useState("");
@@ -367,9 +377,11 @@ export function AiStudioPage({ initialActivity = "market", onNavigate }) {
 
   const handleRun = async () => {
     setRunning(true);
+    setRunError("");
     const startedAt = Date.now();
     let output = null;
     let leads = null;
+    let piiGuardrail = null;
     try {
       if (typeof runAgentActivity === "function") {
         const res = await runAgentActivity({ activity: activeId, inputs });
@@ -377,13 +389,44 @@ export function AiStudioPage({ initialActivity = "market", onNavigate }) {
           res?.output || res?.result || res?.draft ||
           (res ? JSON.stringify(res, null, 2) : null);
         leads = res?.leads || null;
+        piiGuardrail = res?.pii_guardrail || null;
       }
       if (!output) throw new Error("backend not connected");
-    } catch {
+    } catch (err) {
+      if (err?.response?.status === 422) {
+        setRunError(extractErrorMessage(err, "Blocked by PII Guardrail."));
+        setRunning(false);
+        return;
+      }
       // Backend not connected yet — local generator keeps the full flow working.
-      const local = localGenerate(activeId, inputs);
+      const sanitizedInputs = {};
+      const counts = {};
+      for (const [k, v] of Object.entries(inputs)) {
+        if (typeof v === "string") {
+          const g = scanClientPii(v);
+          sanitizedInputs[k] = g.sanitizedText;
+          if (g.detected) {
+            for (const [et, c] of Object.entries(g.summary.entity_counts)) {
+              counts[et] = (counts[et] || 0) + c;
+            }
+          }
+        } else {
+          sanitizedInputs[k] = v;
+        }
+      }
+      const local = localGenerate(activeId, sanitizedInputs);
       output = local.output;
       leads = local.leads;
+      if (Object.keys(counts).length > 0) {
+        piiGuardrail = {
+          detected: true,
+          action: "redacted",
+          mode: "redact",
+          total: Object.values(counts).reduce((a, b) => a + b, 0),
+          entities: Object.keys(counts),
+          entity_counts: counts,
+        };
+      }
     }
     const run = {
       id: `${Date.now()}`,
@@ -391,6 +434,7 @@ export function AiStudioPage({ initialActivity = "market", onNavigate }) {
       inputs: { ...inputs },
       output,
       leads,
+      piiGuardrail,
       status: "draft",
       createdAt: new Date(startedAt).toISOString(),
       aiSeconds: Math.round((Date.now() - startedAt) / 1000),
@@ -470,6 +514,28 @@ export function AiStudioPage({ initialActivity = "market", onNavigate }) {
                 )}
               </div>
   );
+
+  const [draftingLead, setDraftingLead] = useState(null);
+  const [outreachNote, setOutreachNote] = useState("");
+
+  // Writes a cold email and opens it as a Gmail draft. The founder edits and sends it.
+  const handleDraftEmail = async (lead) => {
+    const win = window.open("", "_blank"); // open now so pop-up blockers allow it
+    setDraftingLead(lead.id);
+    setOutreachNote("");
+    try {
+      const draft = await draftOutreachEmail({ company: lead.company, website: lead.website || "", why: lead.why_it_fits || "" });
+      const url = gmailComposeUrl({ subject: draft.subject, body: draft.body });
+      if (win) win.location.href = url;
+      else window.location.assign(url);
+      setOutreachNote(`Draft for ${lead.company} opened in Gmail. Review it and add the recipient before sending.`);
+    } catch (err) {
+      win?.close();
+      setOutreachNote(extractErrorMessage(err, "Could not write the email."));
+    } finally {
+      setDraftingLead(null);
+    }
+  };
 
   const latestRun = runs[0] || null;
 
@@ -562,6 +628,7 @@ export function AiStudioPage({ initialActivity = "market", onNavigate }) {
                 {running ? "Generating…" : "Generate draft"}
               </button>
             </div>
+            {runError && <Notice tone="danger" role="alert">{runError}</Notice>}
           </form>
         </section>
 
@@ -610,6 +677,7 @@ export function AiStudioPage({ initialActivity = "market", onNavigate }) {
               ) : (
                 <>
                   <div className="card-body space-y-4">
+                    {latestRun.piiGuardrail?.detected && <PiiGuardNotice guard={latestRun.piiGuardrail} />}
                     <Markdown>{latestRun.output}</Markdown>
 
                     {latestRun.leads?.length > 0 && (
@@ -632,6 +700,7 @@ export function AiStudioPage({ initialActivity = "market", onNavigate }) {
                                 <th scope="col">Company</th>
                                 <th scope="col">Website</th>
                                 <th scope="col">Why it fits</th>
+                                <th scope="col"><span className="sr-only">Outreach</span></th>
                               </tr>
                             </thead>
                             <tbody>
@@ -640,11 +709,34 @@ export function AiStudioPage({ initialActivity = "market", onNavigate }) {
                                   <td className="font-medium">{lead.company}</td>
                                   <td className="font-mono text-xs text-fg-muted">{lead.website}</td>
                                   <td className="text-fg-muted">{lead.why_it_fits}</td>
+                                  <td className="text-right">
+                                    <button
+                                      type="button"
+                                      disabled={draftingLead === lead.id}
+                                      onClick={() => handleDraftEmail(lead)}
+                                      className="btn btn-ghost btn-sm whitespace-nowrap"
+                                    >
+                                      {draftingLead === lead.id ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Mail aria-hidden="true" />}
+                                      Draft email
+                                    </button>
+                                  </td>
                                 </tr>
                               ))}
                             </tbody>
                           </table>
                         </div>
+                        {outreachNote && <p role="status" className="mt-2 text-sm text-fg-muted">{outreachNote}</p>}
+                        {(latestRun.status === "approved" || latestRun.status === "edited") && (
+                          <div className="mt-3">
+                            <ExportButtons
+                              title="SignalDesk leads"
+                              rows={[
+                                ["Company", "Website", "Why it fits", "ICP match"],
+                                ...latestRun.leads.map((l) => [l.company, l.website, l.why_it_fits, l.icp_match]),
+                              ]}
+                            />
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

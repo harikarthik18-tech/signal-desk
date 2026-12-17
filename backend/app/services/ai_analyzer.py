@@ -31,6 +31,7 @@ from app.models.review import Review
 from app.models.snapshot import Snapshot
 from app.services.circuit_breaker import CircuitBreaker, CircuitBreakerRegistry, CircuitState
 from app.services.evidence_verifier import verify_evidence_quote
+from app.services.pii_guard import guard_text, resolve_mode
 
 logger = get_logger(__name__)
 
@@ -351,6 +352,20 @@ async def _call_ollama_chat(
         _record_breaker_state(model, breaker)
         raise ModelUnavailableError("AI circuit breaker is open.")
 
+    cfg = settings or get_settings()
+    safe_system_prompt = guard_text(
+        system_prompt,
+        surface=f"llm_system:{breaker_purpose}",
+        settings=cfg,
+        allow_block=False,
+    ).sanitized_text
+    safe_user_prompt = guard_text(
+        user_prompt,
+        surface=f"llm:{breaker_purpose}",
+        settings=cfg,
+        allow_block=False,
+    ).sanitized_text
+
     is_openai_compatible = bool(api_key)
     headers: Dict[str, str] = {}
     if is_openai_compatible:
@@ -360,8 +375,8 @@ async def _call_ollama_chat(
             "model": model,
             "temperature": 0.2,
             "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
+                {"role": "system", "content": safe_system_prompt},
+                {"role": "user", "content": safe_user_prompt},
             ],
         }
         if json_mode:
@@ -372,8 +387,8 @@ async def _call_ollama_chat(
             "model": model,
             "stream": False,
             "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
+                {"role": "system", "content": safe_system_prompt},
+                {"role": "user", "content": safe_user_prompt},
             ],
         }
         if json_mode:
@@ -427,18 +442,28 @@ async def _call_ollama_chat(
             outcome = "invalid_json"
             raise InvalidAIJSONError(f"Non-JSON envelope from AI provider: {exc}") from exc
 
+        def _guard_output(raw_content: str) -> str:
+            if getattr(cfg, "pii_redact_ai_outputs", True) and resolve_mode(cfg) != "warn":
+                return guard_text(
+                    raw_content,
+                    surface=f"llm_output:{breaker_purpose}",
+                    settings=cfg,
+                    allow_block=False,
+                ).sanitized_text
+            return raw_content
+
         if is_openai_compatible and isinstance(body, dict):
             choices = body.get("choices")
             if isinstance(choices, list) and choices:
                 msg = choices[0].get("message") if isinstance(choices[0], dict) else None
                 if isinstance(msg, dict) and isinstance(msg.get("content"), str):
-                    return msg["content"]
+                    return _guard_output(msg["content"])
 
         message = body.get("message") if isinstance(body, dict) else None
         if isinstance(message, dict) and isinstance(message.get("content"), str):
-            return message["content"]
+            return _guard_output(message["content"])
         if isinstance(body, dict) and isinstance(body.get("response"), str):
-            return body["response"]
+            return _guard_output(body["response"])
         outcome = "invalid_json"
         raise InvalidAIJSONError("Missing message content in AI response.")
     finally:
@@ -631,6 +656,13 @@ async def analyze_change(
     invalid_json_info: Optional[Dict[str, Any]] = None
     last_unavailable_error: Optional[str] = None
 
+    diff_guard = guard_text(
+        _format_diff_for_prompt(change),
+        surface="change_analysis",
+        settings=cfg,
+        allow_block=False,
+    )
+
     for base_url, model_name, api_key in candidates:
         if not model_name:
             continue
@@ -638,7 +670,7 @@ async def analyze_change(
             parsed, raw_text, invalid_err = await _run_model_with_json_retries(
                 base_url=base_url,
                 model=model_name,
-                diff_text=_format_diff_for_prompt(change),
+                diff_text=diff_guard.sanitized_text,
                 settings=cfg,
                 circuit_breaker=_breaker_for(base_url, model_name),
                 http_client=http_client,
@@ -669,12 +701,31 @@ async def analyze_change(
             continue
 
     if parsed_output is not None:
+        new_text = new_snapshot.content_text if new_snapshot else ""
+        old_text = old_snapshot.content_text if old_snapshot else None
         evidence_check = verify_evidence_quote(
             parsed_output.evidence_quote,
-            new_snapshot_text=new_snapshot.content_text if new_snapshot else "",
-            old_snapshot_text=old_snapshot.content_text if old_snapshot else None,
+            new_snapshot_text=new_text,
+            old_snapshot_text=old_text,
             has_removed_content=bool(change.removed_text),
         )
+        if not evidence_check.is_verified and diff_guard.has_pii:
+            redacted_new = guard_text(
+                new_text, surface="change_analysis_verify", settings=cfg, allow_block=False
+            ).sanitized_text
+            redacted_old = (
+                guard_text(
+                    old_text, surface="change_analysis_verify", settings=cfg, allow_block=False
+                ).sanitized_text
+                if old_text
+                else None
+            )
+            evidence_check = verify_evidence_quote(
+                parsed_output.evidence_quote,
+                new_snapshot_text=redacted_new,
+                old_snapshot_text=redacted_old,
+                has_removed_content=bool(change.removed_text),
+            )
         insight = _upsert_insight_and_review(
             db,
             change=change,

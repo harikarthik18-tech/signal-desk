@@ -28,3 +28,7 @@ storage/
 backend/storage/
 backups/
 infra/nginx/certs/
+
+# Integration credentials (never commit)
+secrets/
+*service-account*.json

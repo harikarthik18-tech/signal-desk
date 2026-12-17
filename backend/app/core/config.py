@@ -88,6 +88,55 @@ class Settings(BaseSettings):
     groq_primary_model: str = "openai/gpt-oss-120b"
     groq_secondary_model: str = "openai/gpt-oss-20b"
     tavily_api_key: str = ""
+    # Knowledge Hub embeddings (free tier). "auto" = Gemini when a key is set,
+    # otherwise keyword retrieval. "ollama" uses a local embedding model.
+    embedding_provider: str = "auto"
+    gemini_api_key: str = ""
+    gemini_embedding_model: str = "gemini-embedding-001"
+    ollama_embedding_model: str = "nomic-embed-text"
+    embedding_dimensions: int = 768
+    knowledge_max_memories: int = 400
+
+    # ---- Integrations (each is off until its key is set) -------------------
+    app_public_url: str = "http://localhost:5173"
+    # Telegram approvals bot (token from @BotFather)
+    telegram_bot_token: str = ""
+    telegram_api_base: str = "https://api.telegram.org"
+    # Slack incoming webhook for new-finding notifications
+    slack_webhook_url: str = ""
+    # Groq Whisper speech-to-text (uses groq_api_key)
+    groq_whisper_model: str = "whisper-large-v3-turbo"
+    groq_whisper_api_key: str = ""  # optional; falls back to groq_api_key
+    meeting_max_upload_mb: int = 25
+    # Jina Reader (clean page text; key optional, raises the free rate limit)
+    jina_reader_enabled: bool = True
+    jina_api_key: str = ""
+    # Customer discovery sources
+    reddit_client_id: str = ""
+    reddit_client_secret: str = ""
+    reddit_user_agent: str = "SignalDesk/1.0 (customer discovery)"
+    hackernews_enabled: bool = True
+    producthunt_token: str = ""
+    # Notion export (internal integration token + database id)
+    notion_token: str = ""
+    notion_database_id: str = ""
+    # Google service account (Sheets export, Calendar meeting prep)
+    google_service_account_file: str = ""
+    google_sheets_spreadsheet_id: str = ""
+    google_calendar_id: str = ""
+    # Langfuse LLM observability
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_host: str = "https://cloud.langfuse.com"
+    # Sentry error monitoring
+    sentry_dsn: str = ""
+    sentry_traces_sample_rate: float = 0.0
+
+    # PII Detection & Guardrails
+    pii_guardrails_enabled: bool = True
+    pii_guardrails_mode: str = "redact"  # redact | block | warn
+    pii_redact_ai_outputs: bool = True
+    pii_guardrails_entities: str = ""
     ollama_base_url: str = "http://localhost:11434"
     ollama_secondary_url: str = ""
     ollama_primary_model: str = "qwen3:4b"
@@ -124,10 +173,18 @@ class Settings(BaseSettings):
         return self.ollama_secondary_url or self.ollama_base_url
 
     def resolved_celery_broker_url(self) -> str:
-        return self.celery_broker_url or self.resolved_redis_url()
+        url = self.celery_broker_url or self.resolved_redis_url()
+        if url.startswith("rediss://") and "ssl_cert_reqs=" not in url:
+            sep = "&" if "?" in url else "?"
+            return f"{url}{sep}ssl_cert_reqs=CERT_REQUIRED"
+        return url
 
     def resolved_celery_result_backend(self) -> str:
-        return self.celery_result_backend or self.resolved_redis_url()
+        url = self.celery_result_backend or self.resolved_redis_url()
+        if url.startswith("rediss://") and "ssl_cert_reqs=" not in url:
+            sep = "&" if "?" in url else "?"
+            return f"{url}{sep}ssl_cert_reqs=CERT_REQUIRED"
+        return url
 
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),
@@ -167,6 +224,14 @@ class Settings(BaseSettings):
             "failure_threshold": self.ollama_cb_failure_threshold,
             "recovery_timeout_seconds": self.ollama_cb_recovery_seconds,
         }
+
+    @field_validator("pii_guardrails_mode")
+    @classmethod
+    def validate_pii_guardrails_mode(cls, value: str) -> str:
+        cleaned = (value or "redact").strip().lower()
+        if cleaned not in {"redact", "block", "warn"}:
+            raise ValueError("pii_guardrails_mode must be one of: redact, block, warn.")
+        return cleaned
 
     @field_validator("jwt_secret_key")
     @classmethod

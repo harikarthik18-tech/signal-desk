@@ -47,6 +47,22 @@ os.environ["DATABASE_READ_URL"] = ""
 for _external_var in (
     "GROQ_API_KEY",
     "TAVILY_API_KEY",
+    "GEMINI_API_KEY",
+    "GROQ_WHISPER_API_KEY",
+    "TELEGRAM_BOT_TOKEN",
+    "SLACK_WEBHOOK_URL",
+    "JINA_API_KEY",
+    "REDDIT_CLIENT_ID",
+    "REDDIT_CLIENT_SECRET",
+    "PRODUCTHUNT_TOKEN",
+    "NOTION_TOKEN",
+    "NOTION_DATABASE_ID",
+    "GOOGLE_SERVICE_ACCOUNT_FILE",
+    "GOOGLE_SHEETS_SPREADSHEET_ID",
+    "GOOGLE_CALENDAR_ID",
+    "LANGFUSE_PUBLIC_KEY",
+    "LANGFUSE_SECRET_KEY",
+    "SENTRY_DSN",
     "CLOUDINARY_CLOUD_NAME",
     "CLOUDINARY_API_KEY",
     "CLOUDINARY_API_SECRET",
@@ -59,6 +75,9 @@ for _external_var in (
 ):
     os.environ[_external_var] = ""
 os.environ["REDIS_URL"] = "redis://localhost:6379/0"
+# Free no-key sources are on by default in the app; keep tests offline.
+os.environ["HACKERNEWS_ENABLED"] = "false"
+os.environ["JINA_READER_ENABLED"] = "false"
 
 from app.core.config import get_settings
 
@@ -75,7 +94,8 @@ _TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=_TES
 
 @pytest.fixture(scope="session", autouse=True)
 def _prepare_test_schema() -> Generator[None, None, None]:
-    """Ensure all application tables exist and start clean in signaldesk_test."""
+    """Rebuild all application tables in signaldesk_test so new columns always exist."""
+    Base.metadata.drop_all(bind=_TEST_ENGINE)
     Base.metadata.create_all(bind=_TEST_ENGINE)
     session = _TestingSessionLocal()
     try:
