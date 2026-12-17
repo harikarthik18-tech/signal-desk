@@ -50,6 +50,8 @@ for _external_var in (
     "GEMINI_API_KEY",
     "GROQ_WHISPER_API_KEY",
     "TELEGRAM_BOT_TOKEN",
+    "TELEGRAM_BOT_USERNAME",
+    "TELEGRAM_WEBHOOK_SECRET",
     "SLACK_WEBHOOK_URL",
     "JINA_API_KEY",
     "REDDIT_CLIENT_ID",
@@ -78,6 +80,7 @@ os.environ["REDIS_URL"] = "redis://localhost:6379/0"
 # Free no-key sources are on by default in the app; keep tests offline.
 os.environ["HACKERNEWS_ENABLED"] = "false"
 os.environ["JINA_READER_ENABLED"] = "false"
+os.environ["TELEGRAM_POLLING_ENABLED"] = "false"
 
 from app.core.config import get_settings
 

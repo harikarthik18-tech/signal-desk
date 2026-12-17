@@ -1,6 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Check, Loader2, Pencil, X } from "lucide-react";
-import { changePassword, deleteAccount, exportAccountData, extractErrorMessage, updateCurrentUser } from "../api/client";
+import { Check, ExternalLink, Loader2, Pencil, RefreshCw, Send, X } from "lucide-react";
+import {
+  changePassword,
+  createTelegramLink,
+  deleteAccount,
+  exportAccountData,
+  extractErrorMessage,
+  getTelegramStatus,
+  unlinkTelegram,
+  updateCurrentUser,
+} from "../api/client";
 import { useProjects } from "../context/ProjectContext";
 import { ErrorBanner } from "../components/StateViews";
 import { CardHeader, Notice, PageHeader } from "../components/ui";
@@ -253,6 +262,133 @@ function DataSection({ readOnly, onLoggedOut }) {
   );
 }
 
+function TelegramSection({ readOnly }) {
+  const [status, setStatus] = useState(null);
+  const [linkData, setLinkData] = useState(null);
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState(null);
+
+  const loadStatus = async () => {
+    setBusy("refresh");
+    setErr(null);
+    try {
+      const data = await getTelegramStatus();
+      setStatus(data);
+      if (data?.linked) setLinkData(null);
+    } catch (e) {
+      setErr(extractErrorMessage(e));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    getTelegramStatus()
+      .then((data) => {
+        if (active) setStatus(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const connect = async () => {
+    setBusy("link");
+    setErr(null);
+    try {
+      const data = await createTelegramLink();
+      setLinkData(data);
+    } catch (e) {
+      setErr(extractErrorMessage(e));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const disconnect = async () => {
+    setBusy("unlink");
+    setErr(null);
+    try {
+      await unlinkTelegram();
+      setLinkData(null);
+      setStatus((prev) => ({ ...(prev || {}), linked: false, chat_id_masked: null }));
+    } catch (e) {
+      setErr(extractErrorMessage(e));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <section className="card overflow-hidden">
+      <CardHeader
+        title="Telegram bot"
+        description="Get run completion alerts, review findings, and ask research questions right from Telegram."
+      />
+      <div className="space-y-3 p-4">
+        <ErrorBanner message={err} onDismiss={() => setErr(null)} />
+        {status && !status.configured ? (
+          <p className="text-sm text-fg-muted">Telegram bot token is not configured on this server yet.</p>
+        ) : status?.linked ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-sm font-medium text-fg">
+                Connected {status.bot_username ? `to @${status.bot_username}` : ""}
+              </p>
+              <p className="text-xs text-fg-muted">
+                Chat ID {status.chat_id_masked || "linked"} · Try /status, /review, /approve, /report, or /ask in Telegram.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button type="button" className="btn btn-ghost btn-sm" disabled={Boolean(busy)} onClick={loadStatus}>
+                <RefreshCw className={`h-3.5 w-3.5 ${busy === "refresh" ? "animate-spin" : ""}`} aria-hidden="true" /> Refresh
+              </button>
+              {!readOnly && (
+                <button type="button" className="btn btn-secondary btn-sm text-danger" disabled={Boolean(busy)} onClick={disconnect}>
+                  {busy === "unlink" && <Loader2 className="animate-spin" aria-hidden="true" />} Disconnect
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {!readOnly && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" className="btn btn-secondary btn-sm" disabled={Boolean(busy)} onClick={connect}>
+                  {busy === "link" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Send className="h-3.5 w-3.5" aria-hidden="true" />}
+                  {" "}Connect Telegram
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" disabled={Boolean(busy)} onClick={loadStatus}>
+                  <RefreshCw className={`h-3.5 w-3.5 ${busy === "refresh" ? "animate-spin" : ""}`} aria-hidden="true" /> Check status
+                </button>
+              </div>
+            )}
+            {linkData && (
+              <div className="space-y-2 rounded-md border border-line bg-surface-muted/40 p-3 text-sm">
+                {linkData.deep_link && (
+                  <a
+                    href={linkData.deep_link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-primary btn-sm inline-flex items-center gap-1.5"
+                  >
+                    Open @{linkData.bot_username || "Telegram"} <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
+                )}
+                <p className="text-xs text-fg-muted">
+                  Tap <strong>Start</strong> in Telegram, or send <code className="rounded bg-surface px-1 py-0.5">/link {linkData.token}</code> to the bot.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function AccountPage() {
   const { user, setUser, logout } = useAuth();
   const readOnly = Boolean(user?.is_demo);
@@ -279,6 +415,7 @@ export function AccountPage() {
           {!readOnly && <PasswordChange />}
         </div>
       </section>
+      <TelegramSection readOnly={readOnly} />
       <DataSection readOnly={readOnly} onLoggedOut={logout} />
     </div>
   );

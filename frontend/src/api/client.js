@@ -461,3 +461,18 @@ export function downloadReport(runId, format) {
 export function exportAccountData() {
   return downloadFile("/api/account/export", "signaldesk-export.json");
 }
+
+export async function getTelegramStatus() {
+  const { data } = await api.get("/api/integrations/telegram/status");
+  return data;
+}
+
+export async function createTelegramLink() {
+  const { data } = await api.post("/api/integrations/telegram/link");
+  return data;
+}
+
+export async function unlinkTelegram() {
+  const { data } = await api.delete("/api/integrations/telegram/link");
+  return data;
+}

@@ -1,4 +1,6 @@
 from functools import lru_cache
+import hashlib
+import hmac
 from typing import Annotated, List
 from urllib.parse import urlparse
 
@@ -45,7 +47,11 @@ class Settings(BaseSettings):
     connector_encryption_key: str = ""
     access_token_expire_minutes: int = 60
 
-    cors_origins: Annotated[List[str], NoDecode] = ["http://localhost:5173", "http://localhost:3000"]
+    cors_origins: Annotated[List[str], NoDecode] = [
+        "http://localhost:5173",
+        "http://localhost:3000",
+        "https://frontend-production-17f50e5e.up.railway.app",
+    ]
 
     # Page collection (Phase 2)
     fetcher_user_agent: str = "SignalDeskBot/1.0 (+https://signaldesk.ai)"
@@ -77,6 +83,11 @@ class Settings(BaseSettings):
 
     # ---- Integrations (each is off until its key is set) -------------------
     app_public_url: str = "http://localhost:5173"
+    telegram_bot_token: str = ""
+    telegram_bot_username: str = ""
+    telegram_webhook_secret: str = ""
+    telegram_api_base: str = "https://api.telegram.org"
+    telegram_polling_enabled: bool = False
     # Jina Reader (clean page text; key optional, raises the free rate limit)
     jina_reader_enabled: bool = True
     jina_api_key: str = ""
@@ -130,6 +141,16 @@ class Settings(BaseSettings):
 
     def resolved_ollama_secondary_url(self) -> str:
         return self.ollama_secondary_url or self.ollama_base_url
+
+    def resolved_telegram_webhook_secret(self) -> str:
+        if self.telegram_webhook_secret.strip():
+            return self.telegram_webhook_secret.strip()
+        digest = hmac.new(
+            self.jwt_secret_key.encode("utf-8"),
+            b"signaldesk-telegram-webhook",
+            hashlib.sha256,
+        ).hexdigest()
+        return digest[:48]
 
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),

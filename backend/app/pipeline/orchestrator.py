@@ -165,3 +165,11 @@ async def execute(
             db.commit()
         if status != "awaiting_plan":
             state.emit("run", {"status": status})
+        if status in ("completed", "partial"):
+            try:
+                from app.services.telegram_bot import notify_run_finished
+
+                with factory() as db:
+                    await notify_run_finished(db, run_id, cfg)
+            except Exception as exc:
+                logger.warning("Telegram run completion notification failed: %s", exc)

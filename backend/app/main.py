@@ -1,3 +1,5 @@
+import asyncio
+from contextlib import asynccontextmanager
 import time
 import uuid
 
@@ -9,6 +11,7 @@ from app.api.routes.connectors import router as connectors_router
 from app.api.routes.runs import router as runs_router
 from app.api.routes.review import router as review_router
 from app.api.routes.account import router as account_router
+from app.api.routes.telegram import router as telegram_router
 from app.api.routes.health import router as health_router
 from app.api.routes.intake import router as intake_router
 from app.api.routes.knowledge import router as knowledge_router
@@ -16,6 +19,7 @@ from app.api.routes.profile import router as profile_router
 from app.api.routes.projects import router as projects_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
+from app.workers.telegram_poller import run_polling_loop
 
 
 def create_app() -> FastAPI:
@@ -33,11 +37,27 @@ def create_app() -> FastAPI:
         )
     logger = get_logger("signaldesk.api")
 
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        poller_task = None
+        if settings.telegram_polling_enabled and (settings.telegram_bot_token or "").strip():
+            poller_task = asyncio.create_task(run_polling_loop(settings))
+        try:
+            yield
+        finally:
+            if poller_task is not None:
+                poller_task.cancel()
+                try:
+                    await poller_task
+                except asyncio.CancelledError:
+                    pass
+
     app = FastAPI(
         title=settings.app_name,
         version="0.1.0",
         docs_url="/docs",
         redoc_url="/redoc",
+        lifespan=lifespan,
     )
 
     app.add_middleware(
@@ -77,6 +97,7 @@ def create_app() -> FastAPI:
     app.include_router(runs_router)
     app.include_router(review_router)
     app.include_router(account_router)
+    app.include_router(telegram_router)
     # Knowledge Hub (memories + conversations + assistant): unchanged.
     app.include_router(knowledge_router)
 

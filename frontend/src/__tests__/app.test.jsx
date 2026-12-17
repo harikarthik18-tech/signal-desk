@@ -58,6 +58,9 @@ vi.mock("../api/client", async () => {
     deleteAccount: vi.fn(),
     downloadReport: vi.fn(),
     exportAccountData: vi.fn(),
+    getTelegramStatus: vi.fn().mockResolvedValue({ configured: true, linked: false, bot_username: "habibiDesk_bot", chat_id_masked: null }),
+    createTelegramLink: vi.fn(),
+    unlinkTelegram: vi.fn(),
     sendAssistantMessage: vi.fn(),
     listConversations: vi.fn().mockResolvedValue([]),
     getConversation: vi.fn(),
@@ -877,6 +880,36 @@ describe("SignalDesk v4 shell", () => {
     fireEvent.change(screen.getByLabelText("Type DELETE to confirm"), { target: { value: "DELETE" } });
     fireEvent.click(submit);
     await waitFor(() => expect(apiClient.deleteAccount).toHaveBeenCalledWith("StrongPass123!", "DELETE"));
+  });
+
+  it("Account → Telegram bot: generate link and disconnect", async () => {
+    await openWithRun();
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    apiClient.createTelegramLink.mockResolvedValue({
+      token: "tok123",
+      bot_username: "habibiDesk_bot",
+      deep_link: "https://t.me/habibiDesk_bot?start=tok123",
+      expires_in: 900,
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /Connect Telegram/ }));
+    await waitFor(() => expect(apiClient.createTelegramLink).toHaveBeenCalled());
+    expect(await screen.findByRole("link", { name: /Open @habibiDesk_bot/ })).toHaveAttribute(
+      "href",
+      "https://t.me/habibiDesk_bot?start=tok123",
+    );
+
+    apiClient.getTelegramStatus.mockResolvedValueOnce({
+      configured: true,
+      linked: true,
+      bot_username: "habibiDesk_bot",
+      chat_id_masked: "...8123",
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Check status/ }));
+    expect(await screen.findByText(/Connected to @habibiDesk_bot/)).toBeInTheDocument();
+
+    apiClient.unlinkTelegram.mockResolvedValue({ linked: false });
+    fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    await waitFor(() => expect(apiClient.unlinkTelegram).toHaveBeenCalled());
   });
 
 });
