@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { extractErrorMessage } from "../api/client";
 import { useProjects } from "../context/ProjectContext";
+import { sectionDotClass } from "./RunProgress";
 
 /**
  * Sidebar map. Result views (Current analysis) are read-only and fill in
@@ -391,6 +392,7 @@ function ProjectSwitcher({ collapsed, onToast, onNavigate }) {
 function NavButton({ item, active, collapsed, badge, onSelect }) {
   const Icon = item.icon;
   const showBadge = badge !== undefined && badge !== null && badge !== 0 && badge !== "";
+  const dotColor = sectionDotClass(item.id);
   return (
     <button
       type="button"
@@ -407,7 +409,10 @@ function NavButton({ item, active, collapsed, badge, onSelect }) {
       {!collapsed && <span className="flex-1 truncate text-left">{item.label}</span>}
       {showBadge &&
         (collapsed ? (
-          <span aria-hidden="true" className="absolute right-1.5 top-1 h-1.5 w-1.5 rounded-full bg-fg" />
+          <span
+            aria-hidden="true"
+            className={`absolute right-1.5 top-1 h-1.5 w-1.5 rounded-full ${badge === "!" ? "bg-warning" : dotColor}`}
+          />
         ) : badge === "locked" ? (
           <Lock className="h-3.5 w-3.5 text-fg-subtle" aria-label="Locked until reviewed" />
         ) : badge === "running" ? (
@@ -415,7 +420,10 @@ function NavButton({ item, active, collapsed, badge, onSelect }) {
         ) : badge === "!" ? (
           <AlertTriangle className="h-3.5 w-3.5 text-warning" aria-label="Needs attention" />
         ) : (
-          <span className="count">{badge}</span>
+          <span
+            aria-label="New notification"
+            className={`h-2 w-2 shrink-0 rounded-full ${dotColor}`}
+          />
         ))}
     </button>
   );

@@ -10,6 +10,7 @@ from app.api.deps import get_current_user, get_owned_project, get_writable_user
 from app.db.session import get_db
 from app.models.project import Project
 from app.models.user import User
+from app.services import intake as intake_service
 from app.services import profile as profile_service
 from app.services.profile import ProfileError
 
@@ -37,15 +38,23 @@ def read_profile(
 
 
 @router.patch("")
-def edit_profile(
+async def edit_profile(
     payload: ProfilePatch,
     project: Project = Depends(get_owned_project),
     _: User = Depends(get_writable_user),
     db: Session = Depends(get_db),
 ) -> List[Dict[str, Any]]:
+    prev_entries = dict(profile_service._latest_entries(db, project.id))  # noqa: SLF001
     try:
         for field, value in payload.values.items():
             profile_service.set_field(db, project, field, value, source="edited")
+        await intake_service.sync_dependent_fields(
+            db,
+            project,
+            edited_values=payload.values,
+            prev_entries=prev_entries,
+        )
+        intake_service.sync_intake_memory(db, project)
     except ProfileError as exc:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
@@ -85,5 +94,6 @@ def revert_field(
         name = profile_service.current_values(db, project.id).get("startup_name")
         if name:
             project.name = str(name)[:120]
+    intake_service.sync_intake_memory(db, project)
     db.commit()
     return profile_service.get_profile(db, project.id)

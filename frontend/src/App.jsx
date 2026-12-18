@@ -20,7 +20,17 @@ import { LandingPage } from "./pages/LandingPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PlaceholderView, VIEW_COPY } from "./pages/PlaceholderView";
 
-/** Sidebar badges: spinner while a section is being worked on, then its finding count. */
+/** Sidebar badges: spinner on Chat while running, then green notification dots until viewed. */
+const SEEN_STORAGE_KEY = "signaldesk.seenBadges";
+
+function loadSeenBadges() {
+  try {
+    return JSON.parse(localStorage.getItem(SEEN_STORAGE_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+
 function runBadges(run) {
   const badges = { report: "locked" };
   if (!run) return badges;
@@ -28,9 +38,8 @@ function runBadges(run) {
   const active = ACTIVE.includes(run.status);
   for (const s of SECTIONS) {
     const st = run.sections?.[s]?.status;
-    if (active && (!st || ["queued", "running", "analyzed"].includes(st))) badges[s] = "running";
-    else if (st === "unavailable" || st === "failed") badges[s] = "!";
-    else badges[s] = run.counts?.[s] || 0;
+    if (st === "unavailable" || st === "failed") badges[s] = "!";
+    else if (!active || st === "done") badges[s] = run.counts?.[s] || 0;
   }
   if (active) badges.chat = "running";
   if (run.pending_review) badges.reviews = run.pending_review;
@@ -45,6 +54,37 @@ function Workspace() {
   const [activeTab, setActiveTab] = useState("chat");
   const [conversationId, setConversationId] = useState(null);
   const [chatKey, setChatKey] = useState(0);
+  const [seenBadges, setSeenBadges] = useState(loadSeenBadges);
+  const rawBadges = React.useMemo(() => runBadges(runCtx.run), [runCtx.run]);
+
+  // Hide a page's green notification dot once the user visits that page for the current run/count.
+  useEffect(() => {
+    const runId = runCtx.run?.id;
+    const val = rawBadges[activeTab];
+    if (!runId || typeof val !== "number" || val <= 0) return;
+    const sig = `${runId}:${val}`;
+    setSeenBadges((prev) => {
+      if (prev[activeTab] === sig) return prev;
+      const next = { ...prev, [activeTab]: sig };
+      try {
+        localStorage.setItem(SEEN_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  }, [activeTab, rawBadges, runCtx.run?.id]);
+
+  const visibleBadges = React.useMemo(() => {
+    const runId = runCtx.run?.id;
+    if (!runId) return rawBadges;
+    const out = {};
+    for (const [k, v] of Object.entries(rawBadges)) {
+      if (typeof v === "number" && seenBadges[k] === `${runId}:${v}`) continue;
+      out[k] = v;
+    }
+    return out;
+  }, [rawBadges, seenBadges, runCtx.run?.id]);
 
   const openConversation = useCallback((id) => {
     setConversationId(id);
@@ -84,7 +124,7 @@ function Workspace() {
     <Layout
       activeTab={activeTab}
       onSelectTab={setActiveTab}
-      badges={runBadges(runCtx.run)}
+      badges={visibleBadges}
       user={user}
       onLogout={logout}
       onNewAnalysis={startNew}

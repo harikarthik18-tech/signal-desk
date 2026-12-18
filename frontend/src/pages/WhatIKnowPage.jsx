@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useContext, useEffect, useState } from "react";
 import { History, Pencil, RotateCcw, X } from "lucide-react";
 import {
   extractErrorMessage,
@@ -10,8 +10,9 @@ import {
 } from "../api/client";
 import { ProfileValueEditor, SOURCE_LABEL, SourceTag, formatProfileValue } from "../components/ProfileEditor";
 import { ErrorBanner, LoadingState } from "../components/StateViews";
-import { CardHeader, PageHeader } from "../components/ui";
+import { CardHeader, Notice, PageHeader } from "../components/ui";
 import { useProjects } from "../context/ProjectContext";
+import { RunContext } from "../context/RunContext";
 
 function when(iso) {
   if (!iso) return "";
@@ -84,11 +85,20 @@ function HistoryPanel({ projectId, field, readOnly, onClose, onReverted }) {
 
 export function WhatIKnowPage({ onNavigate }) {
   const { currentProject, readOnly, refresh } = useProjects();
+  const runCtx = useContext(RunContext);
   const projectId = currentProject?.id;
   const [profile, setProfile] = useState(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState(null);
   const [historyOf, setHistoryOf] = useState(null);
+
+  const recheckIfAnalyzed = () => {
+    if (runCtx?.run && !runCtx.active && !runCtx.loading) {
+      setNotice("Change saved — running a fresh analysis so Overview and sections reflect it.");
+      runCtx.start().catch(() => {});
+    }
+  };
 
   const load = useCallback(async () => {
     if (!projectId) return;
@@ -136,6 +146,7 @@ export function WhatIKnowPage({ onNavigate }) {
         }
       />
       <ErrorBanner message={error} onRetry={load} />
+      {notice && <Notice tone="success">{notice}</Notice>}
       {profile && (
         <section className="card overflow-hidden">
           <CardHeader
@@ -192,6 +203,7 @@ export function WhatIKnowPage({ onNavigate }) {
                           setProfile(await updateProfile(projectId, { [f.field]: value }));
                           setEditing(null);
                           if (f.field === "startup_name") refresh().catch(() => {});
+                          recheckIfAnalyzed();
                         }}
                       />
                     </div>
@@ -206,6 +218,7 @@ export function WhatIKnowPage({ onNavigate }) {
                         setProfile(next);
                         setHistoryOf(null);
                         if (f.field === "startup_name") refresh().catch(() => {});
+                        recheckIfAnalyzed();
                       }}
                     />
                   )}

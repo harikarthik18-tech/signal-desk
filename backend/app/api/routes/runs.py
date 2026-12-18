@@ -524,6 +524,28 @@ async def edit_message(
     return await _reply(db, run, project, msg.content, background, factory)
 
 
+@router.delete("/api/runs/{run_id}/messages/{message_id}")
+def delete_message(
+    run_id: int,
+    message_id: int,
+    current_user: User = Depends(get_writable_user),
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
+    """Undo a message turn: delete this user message and everything after it."""
+    run = owned_run(run_id, current_user, db)
+    msg = db.scalar(select(RunMessage).where(RunMessage.id == message_id, RunMessage.run_id == run.id))
+    if msg is None or msg.role != "user":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found.")
+    for later in db.scalars(select(RunMessage).where(RunMessage.run_id == run.id, RunMessage.id >= msg.id)):
+        db.delete(later)
+    _audit(db, run.id, "message_undone", {"message_id": message_id})
+    db.commit()
+    project = db.get(Project, run.project_id)
+    data = serialize(db, run)
+    data["project_name"] = project.name if project else ""
+    return data
+
+
 @router.post("/api/runs/{run_id}/remember", status_code=status.HTTP_201_CREATED)
 async def remember_insight(
     run_id: int, payload: RememberIn, current_user: User = Depends(get_writable_user), db: Session = Depends(get_db)

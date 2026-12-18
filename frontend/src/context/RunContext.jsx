@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
+  deleteRunMessage,
   editRunMessage,
   editRunPlan,
   extractErrorMessage,
@@ -16,7 +17,7 @@ import {
 } from "../api/client";
 import { useProjects } from "./ProjectContext";
 
-const RunContext = createContext(null);
+export const RunContext = createContext(null);
 export const ACTIVE = ["queued", "running"];
 export const SECTIONS = ["market", "competitors", "customers", "opportunities", "risks"];
 const PLAN_PREF = "signaldesk_check_plan_first";
@@ -141,6 +142,7 @@ export function RunProvider({ children }) {
         }, "Could not re-run that."),
       sendMessage: (content) => wrap(async () => setRun(await sendRunMessage(runId, content)), "That message didn't go through."),
       editMessage: (id, content) => wrap(async () => setRun(await editRunMessage(runId, id, content)), "Could not resend that message."),
+      deleteMessage: (id) => wrap(async () => setRun(await deleteRunMessage(runId, id)), "Could not undo that message."),
       remember: (text) => wrap(() => rememberInsight(runId, text), "Could not save to the Knowledge Hub."),
       reloadLatest: async () => {
         const rows = await listRuns(projectId);

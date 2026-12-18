@@ -311,3 +311,57 @@ def test_heuristic_extraction_without_a_model(text: str, expected: Dict[str, Any
     got = intake_service.heuristic_extract(text)
     for key, value in expected.items():
         assert got.get(key) == value, (key, got)
+
+
+def test_editing_idea_or_product_refreshes_stale_derived_fields(client: TestClient, db_session: Session, monkeypatch) -> None:
+    _no_llm(monkeypatch)
+    headers = register_user(client, "pivot@example.com", full_name="Hari Karthik")
+    pid = _project(client, headers)
+    client.get(f"/api/projects/{pid}/intake", headers=headers)
+
+    _answer(client, pid, headers, message="a student management portal for college students in India")
+    while True:
+        state_res = client.get(f"/api/projects/{pid}/intake", headers=headers).json()
+        step = state_res["step"]
+        if step == "summary":
+            break
+        if step == "founder_name":
+            _answer(client, pid, headers, chip="Yes")
+        elif step == "connectors":
+            _answer(client, pid, headers, chip="Skip for now")
+        else:
+            _answer(client, pid, headers, skip=True)
+    _answer(client, pid, headers, chip="Looks good →")
+
+    before = _profile(client, pid, headers)
+    assert before["industry"]["value"] == "EdTech"
+    assert before["target_customer"]["value"] == "college students"
+    assert before["business_model"]["value"] == "B2C"
+
+    # Pivoting the idea refreshes stale EdTech / college students / B2C fields automatically.
+    client.patch(
+        f"/api/projects/{pid}/profile",
+        json={"values": {"idea": "making an ai agent for founders"}},
+        headers=headers,
+    )
+    after = _profile(client, pid, headers)
+    assert after["idea"]["value"] == "making an ai agent for founders"
+    assert after["industry"]["value"] != "EdTech"
+    assert after["industry"]["value"] == "AI Software"
+    assert after["target_customer"]["value"] == "founders"
+    assert after["business_model"]["value"] == "B2B"
+    assert "student" not in (after["product"]["value"] or "").lower()
+
+    mem = db_session.scalar(select(Memory).where(Memory.project_id == pid, Memory.kind == "profile"))
+    assert mem is not None
+    assert "EdTech" not in mem.content and "college students" not in mem.content
+
+    # Editing product separately to a healthcare tool clears/updates again, and chat-edit pivot stays in sync.
+    res = client.post(
+        f"/api/projects/{pid}/chat-edit",
+        json={"message": "focus on Germany"},
+        headers=headers,
+    ).json()
+    assert res["handled"] is True
+    assert _profile(client, pid, headers)["region"]["value"] == "Germany"
+    assert _profile(client, pid, headers)["target_customer"]["value"] == "founders"

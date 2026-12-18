@@ -173,6 +173,12 @@ export async function restartIntake(projectId) {
   return data;
 }
 
+export async function undoIntake(projectId, transcriptIndex = null) {
+  const body = transcriptIndex !== null && transcriptIndex !== undefined ? { transcript_index: transcriptIndex } : {};
+  const { data } = await api.post(`/api/projects/${projectId}/intake/undo`, body);
+  return data;
+}
+
 export async function chatEdit(projectId, message) {
   const { data } = await api.post(`/api/projects/${projectId}/chat-edit`, { message });
   return data;
@@ -334,6 +340,11 @@ export async function sendRunMessage(runId, content) {
 
 export async function editRunMessage(runId, messageId, content) {
   const { data } = await api.patch(`/api/runs/${runId}/messages/${messageId}`, { content }, { timeout: 120000 });
+  return data;
+}
+
+export async function deleteRunMessage(runId, messageId) {
+  const { data } = await api.delete(`/api/runs/${runId}/messages/${messageId}`);
   return data;
 }
 

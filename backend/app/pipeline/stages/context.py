@@ -12,6 +12,7 @@ from app.models.connector import ProjectConnector
 from app.pipeline.prompts import wrap_connector
 from app.pipeline.state import RunState
 from app.pipeline.tools import fetch as fetch_tool
+from app.services import intake as intake_service
 from app.services import knowledge as knowledge_service
 from app.services import profile as profile_service
 from app.services.crypto import CredentialError, decrypt_json
@@ -103,6 +104,14 @@ async def read_connector(state: RunState, row: ProjectConnector) -> Optional[Dic
 async def run(state: RunState) -> Dict[str, Any]:
     with state.factory() as db:
         state.profile = profile_service.current_values(db, state.project_id)
+        latest = profile_service._latest_entries(db, state.project_id)  # noqa: SLF001
+        core_text = " ".join(str(state.profile.get(k) or "") for k in ("idea", "product")).strip()
+        if core_text:
+            fresh = intake_service.heuristic_extract(core_text)
+            for derived_key in ("industry", "business_model"):
+                entry = latest.get(derived_key)
+                if entry is not None and entry.source == "inferred" and fresh.get(derived_key):
+                    state.profile[derived_key] = fresh[derived_key]
         query = " ".join(str(state.profile.get(k) or "") for k in ("product", "idea", "industry")).strip() or "startup"
         try:
             memories = await knowledge_service.retrieve_memories(

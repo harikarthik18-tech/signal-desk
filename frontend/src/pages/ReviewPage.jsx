@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Check, CheckCheck, Loader2, Pencil, Scale, Trash2, Undo2 } from "lucide-react";
 import { EvidenceBadge, SourceChip, SourceDrawer } from "../components/Evidence";
-import { SECTION_LABEL } from "../components/RunProgress";
+import { SECTION_LABEL, sectionDotClass } from "../components/RunProgress";
 import { EmptyState, ErrorBanner, LoadingState } from "../components/StateViews";
 import { Notice, PageHeader } from "../components/ui";
 import { useProjects } from "../context/ProjectContext";
@@ -63,9 +63,16 @@ function ReviewRow({ finding, source, locked, onDecide, onChallenge, onOpenSourc
   };
 
   return (
-    <li className={`list-row flex-col items-stretch gap-2 ${finding.decision === "dropped" ? "opacity-60" : ""}`}>
+    <li
+      className={`card flex flex-col gap-2.5 rounded-xl border border-line-strong bg-surface p-4 shadow-xs ${
+        finding.decision === "dropped" ? "opacity-60" : ""
+      }`}
+    >
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="badge badge-outline">{SECTION_LABEL[finding.section]}</span>
+        <span className="badge badge-outline inline-flex items-center gap-1.5">
+          <span aria-hidden="true" className={`h-2 w-2 rounded-full ${sectionDotClass(finding.section)}`} />
+          {SECTION_LABEL[finding.section]}
+        </span>
         <EvidenceBadge status={finding.verified} />
         {decided && (
           <span className={`font-medium ${finding.decision === "dropped" ? "text-danger" : "text-success"}`}>
@@ -228,21 +235,19 @@ export function ReviewPage({ onNavigate, onStart }) {
       {!active && findings.length === 0 && <EmptyState title="No findings in this analysis" description="Every section was unavailable. Retry a section from its page." />}
 
       {visible.length > 0 ? (
-        <section className="card overflow-hidden">
-          <ul className="list">
-            {visible.map((f) => (
-              <ReviewRow
-                key={`${f.id}-${f.decision}-${f.edited_text || ""}`}
-                finding={f}
-                source={byRef[f.source_ref]}
-                locked={locked}
-                onOpenSource={setDrawer}
-                onDecide={(body) => decide(f.id, body)}
-                onChallenge={() => challenge(f.id)}
-              />
-            ))}
-          </ul>
-        </section>
+        <ul className="space-y-4">
+          {visible.map((f) => (
+            <ReviewRow
+              key={`${f.id}-${f.decision}-${f.edited_text || ""}`}
+              finding={f}
+              source={byRef[f.source_ref]}
+              locked={locked}
+              onOpenSource={setDrawer}
+              onDecide={(body) => decide(f.id, body)}
+              onChallenge={() => challenge(f.id)}
+            />
+          ))}
+        </ul>
       ) : (
         !active && findings.length > 0 && <p className="text-sm text-fg-subtle">Nothing here.</p>
       )}

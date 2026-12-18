@@ -12,7 +12,7 @@ import {
 } from "../api/client";
 import { useAuth } from "./AuthContext";
 
-const ProjectContext = createContext(null);
+export const ProjectContext = createContext(null);
 
 /**
  * The founder's startup projects and which one is open. Every project-scoped

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUp, Check, Loader2, Pencil, Plug, Sparkles } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, Loader2, Pencil, Plug, Sparkles, Undo2 } from "lucide-react";
 import {
   answerIntake,
   chatEdit,
@@ -7,6 +7,7 @@ import {
   getIntake,
   localeRegionHint,
   sendAssistantMessage,
+  undoIntake,
   updateProfile,
 } from "../api/client";
 import { ConnectorFields } from "../components/ConnectorForm";
@@ -21,8 +22,8 @@ import { isLearningEnabled } from "../lib/researchStore";
 
 const SKIP_LABEL = "Skip, figure it out";
 
-/** A sent founder message about the analysis: can be edited and resent. */
-function RunMessage({ message, readOnly, disabled, onResend }) {
+/** A sent founder message about the analysis: can be edited/resent or undone. */
+function RunMessage({ message, readOnly, disabled, onResend, onUndo }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(message.content);
   if (message.role !== "user") {
@@ -58,19 +59,33 @@ function RunMessage({ message, readOnly, disabled, onResend }) {
     );
   }
   return (
-    <div className="group flex items-center justify-end gap-1">
+    <div className="group flex items-center justify-end gap-1.5">
       {!readOnly && (
-        <button
-          type="button"
-          aria-label="Edit and resend"
-          onClick={() => {
-            setText(message.content);
-            setEditing(true);
-          }}
-          className="btn btn-ghost btn-sm btn-icon opacity-0 focus:opacity-100 group-hover:opacity-100"
-        >
-          <Pencil />
-        </button>
+        <div className="flex items-center gap-1">
+          {onUndo && (
+            <button
+              type="button"
+              aria-label="Undo message"
+              disabled={disabled}
+              onClick={() => onUndo(message.id)}
+              className="btn btn-ghost btn-sm gap-1 px-2 text-xs text-fg-subtle hover:text-fg"
+            >
+              <Undo2 className="h-3.5 w-3.5" aria-hidden="true" /> Undo
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label="Edit and resend"
+            disabled={disabled}
+            onClick={() => {
+              setText(message.content);
+              setEditing(true);
+            }}
+            className="btn btn-ghost btn-sm btn-icon text-fg-subtle hover:text-fg"
+          >
+            <Pencil />
+          </button>
+        </div>
       )}
       <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-accent px-4 py-2 text-sm text-on-accent">
         {message.content}
@@ -105,10 +120,21 @@ function StartCard({ onStart, busy }) {
   );
 }
 
-function Bubble({ role, kind, children }) {
+function Bubble({ role, kind, onUndo, disabled, children }) {
   if (role === "user") {
     return (
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-1.5">
+        {onUndo && (
+          <button
+            type="button"
+            aria-label="Undo message"
+            disabled={disabled}
+            onClick={onUndo}
+            className="btn btn-ghost btn-sm gap-1 px-2 text-xs text-fg-subtle hover:text-fg"
+          >
+            <Undo2 className="h-3.5 w-3.5" aria-hidden="true" /> Undo
+          </button>
+        )}
         <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-accent px-4 py-2 text-sm text-on-accent">{children}</div>
       </div>
     );
@@ -227,12 +253,74 @@ function IntakeConnectors({ connectors, disabled, onConnect, onSkip }) {
   );
 }
 
-/** "Here's what I've got": every known value as a chip; tap one to fix it in place. */
-function SummaryCard({ profile, readOnly, onSave, onConfirm, onOpenProfile, busy }) {
+/** "Here's what I've got": project name box + every known value as a chip; tap one to fix it in place. */
+function SummaryCard({ profile, projectName, readOnly, onSave, onConfirm, onOpenProfile, busy }) {
   const [editing, setEditing] = useState(null);
-  const filled = (profile || []).filter((f) => formatProfileValue(f.value) !== "");
+  const nameField = (profile || []).find((f) => f.field === "startup_name");
+  const savedName = formatProfileValue(nameField?.value) || (projectName && projectName !== "Untitled project" ? projectName : "");
+  const [nameDraft, setNameDraft] = useState(savedName);
+  const [savingName, setSavingName] = useState(false);
+  const [nameSaved, setNameSaved] = useState(false);
+
+  useEffect(() => {
+    setNameDraft(savedName);
+  }, [savedName]);
+
+  const saveProjectName = async () => {
+    const clean = nameDraft.trim();
+    if (!clean || clean === savedName || savingName) return false;
+    setSavingName(true);
+    try {
+      await onSave("startup_name", clean);
+      setNameSaved(true);
+      return true;
+    } finally {
+      setSavingName(false);
+    }
+  };
+
+  const confirmWithName = async () => {
+    await saveProjectName();
+    await onConfirm();
+  };
+
+  const filled = (profile || []).filter((f) => f.field !== "startup_name" && formatProfileValue(f.value) !== "");
   return (
     <div className="card space-y-4 p-4">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line pb-3">
+        <label htmlFor="summary-project-name" className="text-xs font-medium text-fg-muted">
+          Project name
+        </label>
+        <input
+          id="summary-project-name"
+          type="text"
+          disabled={readOnly || busy || savingName}
+          value={nameDraft}
+          placeholder="Enter a project name…"
+          onChange={(e) => {
+            setNameDraft(e.target.value);
+            setNameSaved(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              saveProjectName();
+            }
+          }}
+          className="input input-sm min-w-[180px] flex-1"
+        />
+        {!readOnly && (
+          <button
+            type="button"
+            disabled={busy || savingName || !nameDraft.trim() || nameDraft.trim() === savedName}
+            onClick={saveProjectName}
+            className="btn btn-secondary btn-sm"
+          >
+            {savingName ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : nameSaved ? <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" /> : null}
+            {nameSaved && nameDraft.trim() === savedName ? "Saved" : "Save name"}
+          </button>
+        )}
+      </div>
       <ul className="flex flex-wrap gap-2" aria-label="What I've got">
         {filled.map((f) => (
           <li key={f.field}>
@@ -270,7 +358,7 @@ function SummaryCard({ profile, readOnly, onSave, onConfirm, onOpenProfile, busy
       )}
       {!readOnly && (
         <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={busy} onClick={onConfirm} className="btn btn-primary">
+          <button type="button" disabled={busy || savingName} onClick={confirmWithName} className="btn btn-primary">
             Looks good <ArrowRight aria-hidden="true" />
           </button>
           <button type="button" onClick={onOpenProfile} className="btn btn-ghost">
@@ -293,6 +381,7 @@ export function ChatPage({ onNavigate }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState("");
+  const [pendingRunMsg, setPendingRunMsg] = useState("");
   const [after, setAfter] = useState([]); // messages after the welcome chat (this session)
   const [conversationId, setConversationId] = useState(null);
   const endRef = useRef(null);
@@ -319,20 +408,33 @@ export function ChatPage({ onNavigate }) {
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "end" });
-  }, [view, after, busy]);
+  }, [view, after, busy, pendingRunMsg]);
 
   const send = async (payload) => {
+    const prevView = view;
+    const optimisticText = (
+      payload.message ||
+      payload.chip ||
+      (payload.skip ? SKIP_LABEL : payload.help ? "Help me decide" : payload.connectors ? "Connect tools" : "")
+    ).trim();
+    if (optimisticText && prevView) {
+      setView({
+        ...prevView,
+        transcript: [...(prevView.transcript || []), { role: "user", text: optimisticText, optimistic: true }],
+      });
+    }
     setBusy(true);
     setError("");
     try {
       const next = await answerIntake(projectId, payload);
-      const justFinished = next?.status === "complete" && view?.status !== "complete";
+      const justFinished = next?.status === "complete" && prevView?.status !== "complete";
       setView(next);
-      // "Looks good →" starts the first analysis automatically.
-      if (justFinished && !runCtx.run && !runCtx.loading) startAnalysis().catch(() => {});
+      // "Looks good →" starts a fresh analysis automatically unless one is already running.
+      if (justFinished && !runCtx.active && !runCtx.loading) startAnalysis().catch(() => {});
       refresh().catch(() => {}); // the project may have taken the startup's name
       return true;
     } catch (err) {
+      setView(prevView);
       setError(extractErrorMessage(err, "That didn't go through. Please try again."));
       return false;
     } finally {
@@ -356,12 +458,15 @@ export function ChatPage({ onNavigate }) {
     const text = draft.trim();
     if (!text || busy) return;
     if (!complete) {
-      if (await send({ message: text })) setDraft("");
+      setDraft("");
+      if (!(await send({ message: text }))) setDraft(text);
+      inputRef.current?.focus();
       return;
     }
     // With an analysis: corrections re-run only what they affect; questions are answered from the findings.
     if (run) {
       setDraft("");
+      setPendingRunMsg(text);
       setBusy(true);
       try {
         await runCtx.sendMessage(text);
@@ -369,6 +474,7 @@ export function ChatPage({ onNavigate }) {
       } catch {
         setDraft(text);
       } finally {
+        setPendingRunMsg("");
         setBusy(false);
         inputRef.current?.focus();
       }
@@ -418,14 +524,172 @@ export function ChatPage({ onNavigate }) {
       ? "Describe your startup in a sentence or two…"
       : "Or type your answer…";
 
+  const isCenteredStart =
+    !complete && view?.step === "idea" && transcript.length <= 1 && !run && after.length === 0 && !busy;
+
+  const undoTranscriptAt = async (transcriptIndex = null) => {
+    setBusy(true);
+    setError("");
+    try {
+      const prev = await undoIntake(projectId, transcriptIndex);
+      setView(prev);
+      refresh().catch(() => {});
+    } catch (err) {
+      setError(extractErrorMessage(err, "Nothing to undo."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const undoAfterAt = (idx) => {
+    setAfter((prev) => prev.slice(0, idx));
+  };
+
+  const undoRunMsg = async (id) => {
+    setBusy(true);
+    setError("");
+    try {
+      await runCtx.deleteMessage(id);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const lastAfterUserIdx = after.reduce((acc, m, idx) => (m.role === "user" ? idx : acc), -1);
+  const lastRunUserMsg = [...(run?.messages || [])].reverse().find((m) => m.role === "user");
+  const hasTranscriptUser = transcript.some((m) => m.role === "user");
+
+  const undoLastAction = !readOnly && !busy
+    ? lastAfterUserIdx >= 0
+      ? () => undoAfterAt(lastAfterUserIdx)
+      : lastRunUserMsg
+        ? () => undoRunMsg(lastRunUserMsg.id)
+        : view?.can_undo || hasTranscriptUser
+          ? () => undoTranscriptAt(null)
+          : null
+    : null;
+
+  const composer = (
+    <div className={isCenteredStart ? "w-full space-y-2.5" : "sticky bottom-0 space-y-2 bg-canvas pb-1 pt-2"}>
+      <ErrorBanner message={error || runCtx.error} />
+      {undoLastAction && !isCenteredStart && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            aria-label="Undo last message"
+            onClick={undoLastAction}
+            className="btn btn-ghost btn-sm gap-1.5 text-xs text-fg-muted hover:text-fg"
+          >
+            <Undo2 className="h-3.5 w-3.5" aria-hidden="true" /> Undo last
+          </button>
+        </div>
+      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitText();
+        }}
+        className={`flex items-end gap-2 border border-line-strong bg-surface shadow-sm transition-colors focus-within:border-fg/40 ${
+          isCenteredStart ? "rounded-2xl p-3 shadow-md" : "rounded-xl p-2"
+        }`}
+      >
+        <textarea
+          ref={inputRef}
+          aria-label="Message SignalDesk"
+          rows={isCenteredStart ? 2 : 1}
+          value={draft}
+          disabled={readOnly}
+          placeholder={readOnly ? "The demo is read-only" : placeholder}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              submitText();
+            }
+          }}
+          className={`max-h-40 flex-1 resize-none bg-transparent px-2 py-2 text-sm text-fg outline-none placeholder:text-fg-subtle ${
+            isCenteredStart ? "min-h-[56px]" : "min-h-[40px]"
+          }`}
+        />
+        <button
+          type="submit"
+          aria-label="Send message"
+          disabled={busy || readOnly || !draft.trim()}
+          className="btn btn-primary btn-icon shrink-0"
+        >
+          {busy ? <Loader2 className="animate-spin" /> : <ArrowUp />}
+        </button>
+      </form>
+      {!complete && view?.step === "idea" && (
+        <p className="text-center text-xs text-fg-subtle">One sentence is enough. I'll ask only what I can't work out.</p>
+      )}
+    </div>
+  );
+
+  if (isCenteredStart) {
+    return (
+      <div className="mx-auto flex min-h-full w-full max-w-[720px] flex-col items-center justify-center py-8">
+        <div className="w-full space-y-6">
+          <div className="space-y-3 text-center">
+            {transcript[0]?.text ? (
+              <h1 className="text-2xl font-semibold tracking-tight text-fg sm:text-[28px]">
+                {transcript[0].text}
+              </h1>
+            ) : null}
+            {readOnly && (
+              <Notice tone="warning">
+                This demo project is read-only. Create a free account to run the welcome chat yourself.
+              </Notice>
+            )}
+          </div>
+
+          {composer}
+
+          {showChips && (
+            <div className="space-y-2">
+              <div role="group" aria-label="Quick answers" className="flex flex-wrap justify-center gap-2">
+                {question.chips.map((chip) => (
+                  <button key={chip} type="button" disabled={busy} onClick={() => send({ chip })} className="btn btn-secondary btn-sm">
+                    {chip}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => send({ help: true })}
+                  className="btn btn-ghost btn-sm gap-1 text-fg-muted hover:text-fg"
+                >
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> Help me
+                </button>
+                {question.skippable && (
+                  <button type="button" disabled={busy} onClick={() => send({ skip: true })} className="btn btn-ghost btn-sm">
+                    {SKIP_LABEL}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {view?.errors?.length > 0 && <Notice tone="warning">{view.errors.join(" ")}</Notice>}
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="mx-auto flex h-full w-full max-w-[820px] flex-col">
+    <div className="mx-auto flex min-h-full w-full max-w-[760px] flex-col">
       <div className="flex-1 space-y-4 pb-4" aria-live="polite">
         {readOnly && transcript.length === 0 && (
           <Notice tone="warning">This demo project is read-only. Create a free account to run the welcome chat yourself.</Notice>
         )}
         {transcript.map((m, i) => (
-          <Bubble key={i} role={m.role} kind={m.kind}>
+          <Bubble
+            key={i}
+            role={m.role}
+            kind={m.kind}
+            disabled={busy}
+            onUndo={!readOnly && m.role === "user" && !m.optimistic ? () => undoTranscriptAt(i) : undefined}
+          >
             {m.role === "assistant" ? <Markdown>{m.text}</Markdown> : m.text}
           </Bubble>
         ))}
@@ -442,6 +706,7 @@ export function ChatPage({ onNavigate }) {
         {!complete && question?.kind === "summary" && (
           <SummaryCard
             profile={view.profile}
+            projectName={currentProject?.name}
             readOnly={readOnly}
             busy={busy}
             onOpenProfile={() => onNavigate?.("know")}
@@ -450,6 +715,9 @@ export function ChatPage({ onNavigate }) {
               await updateProfile(projectId, { [field]: value });
               await load();
               refresh().catch(() => {});
+              if (field !== "startup_name" && runCtx.run && !runCtx.active && !runCtx.loading) {
+                startAnalysis().catch(() => {});
+              }
             }}
           />
         )}
@@ -462,6 +730,14 @@ export function ChatPage({ onNavigate }) {
                   {chip}
                 </button>
               ))}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => send({ help: true })}
+                className="btn btn-ghost btn-sm gap-1 text-fg-muted hover:text-fg"
+              >
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> Help me
+              </button>
               {question.skippable && (
                 <button type="button" disabled={busy} onClick={() => send({ skip: true })} className="btn btn-ghost btn-sm">
                   {SKIP_LABEL}
@@ -497,6 +773,7 @@ export function ChatPage({ onNavigate }) {
                 message={m}
                 readOnly={readOnly}
                 disabled={busy}
+                onUndo={undoRunMsg}
                 onResend={async (id, content) => {
                   setBusy(true);
                   try {
@@ -507,6 +784,7 @@ export function ChatPage({ onNavigate }) {
                 }}
               />
             ))}
+            {pendingRunMsg && <Bubble role="user">{pendingRunMsg}</Bubble>}
           </>
         )}
 
@@ -524,7 +802,13 @@ export function ChatPage({ onNavigate }) {
         )}
 
         {after.map((m, i) => (
-          <Bubble key={`a${i}`} role={m.role} kind={m.kind}>
+          <Bubble
+            key={`a${i}`}
+            role={m.role}
+            kind={m.kind}
+            disabled={busy}
+            onUndo={!readOnly && m.role === "user" ? () => undoAfterAt(i) : undefined}
+          >
             {m.role === "assistant" ? (
               <>
                 {m.kind === "reaction" && <Check className="mr-1 inline h-4 w-4 text-success" aria-hidden="true" />}
@@ -546,44 +830,7 @@ export function ChatPage({ onNavigate }) {
         <div ref={endRef} />
       </div>
 
-      <div className="sticky bottom-0 space-y-2 bg-canvas pb-1 pt-2">
-        <ErrorBanner message={error || runCtx.error} />
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            submitText();
-          }}
-          className="flex items-end gap-2 rounded-xl border border-line-strong bg-surface p-2 shadow-sm"
-        >
-          <textarea
-            ref={inputRef}
-            aria-label="Message SignalDesk"
-            rows={1}
-            value={draft}
-            disabled={readOnly}
-            placeholder={readOnly ? "The demo is read-only" : placeholder}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                submitText();
-              }
-            }}
-            className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2 text-sm text-fg outline-none placeholder:text-fg-subtle"
-          />
-          <button
-            type="submit"
-            aria-label="Send message"
-            disabled={busy || readOnly || !draft.trim()}
-            className="btn btn-primary btn-icon"
-          >
-            {busy ? <Loader2 className="animate-spin" /> : <ArrowUp />}
-          </button>
-        </form>
-        {!complete && view?.step === "idea" && (
-          <p className="text-center text-xs text-fg-subtle">One sentence is enough. I'll ask only what I can't work out.</p>
-        )}
-      </div>
+      {composer}
     </div>
   );
 }

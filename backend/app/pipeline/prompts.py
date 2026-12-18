@@ -62,6 +62,7 @@ Return ONE JSON object:
 Rules: 4 to 6 questions covering all five sections. Up to 6 real, existing competitors (direct first;
 include the founder's known competitors). Up to 6 short search queries (under 12 words) that together cover
 market size or trends, competitor pricing, customer complaints, and regulation or risks in the founder's region.
+Always anchor questions, competitors, and search queries on the founder's current Idea and Product (if an Industry or Target customer contradicts them, trust the Idea and Product).
 {NO_VERDICT_RULE}"""
 
 

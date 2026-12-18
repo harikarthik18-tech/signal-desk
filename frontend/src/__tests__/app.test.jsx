@@ -25,6 +25,7 @@ vi.mock("../api/client", async () => {
     getIntake: vi.fn(),
     answerIntake: vi.fn(),
     restartIntake: vi.fn(),
+    undoIntake: vi.fn(),
     chatEdit: vi.fn(),
     getProfile: vi.fn(),
     updateProfile: vi.fn(),
@@ -44,6 +45,7 @@ vi.mock("../api/client", async () => {
     rerunRun: vi.fn(),
     sendRunMessage: vi.fn(),
     editRunMessage: vi.fn(),
+    deleteRunMessage: vi.fn(),
     rememberInsight: vi.fn(),
     streamRun: vi.fn(),
     reviewRun: vi.fn(),
@@ -506,6 +508,7 @@ describe("SignalDesk v4 shell", () => {
 
     expect(await screen.findByText(/I already picked up the name/)).toBeInTheDocument();
     expect(screen.getByText("2 of 5")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Help me" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Skip, figure it out" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Founder/CEO" }));
     await waitFor(() => expect(apiClient.answerIntake).toHaveBeenLastCalledWith(2, { chip: "Founder/CEO" }));
@@ -628,15 +631,23 @@ describe("SignalDesk v4 shell", () => {
     apiClient.listRuns.mockResolvedValue([{ id: 50, status: "completed" }]);
     apiClient.getRunSource.mockResolvedValue({
       ref: 1, kind: "web", url: "https://www.health.example/notes", title: "Therapy notes study", fetched: true,
-      text: "Survey 2025. Independent therapists spend up to ten  hours every week writing session notes by hand. More text.",
+      text: "Survey 2025. Independent therapists spend up to ten  hours every week writing session notes by hand. More text.\nHelp Center\nContact Us\nSubscribe\nInstagram\n© 2026 Health Co. All rights reserved.",
     });
     await logInAs();
     const nav = await findSidebar();
-    await waitFor(() => expect(within(nav).getByRole("button", { name: "Market" })).toHaveTextContent("2"));
+    const marketBtn = within(nav).getByRole("button", { name: "Market" });
+    await waitFor(() => expect(within(marketBtn).getByLabelText("New notification")).toHaveClass("bg-success"));
+    expect(marketBtn).not.toHaveTextContent("2");
     expect(within(nav).getByLabelText("Needs attention")).toBeInTheDocument(); // Opportunities unavailable
-    expect(within(nav).getByRole("button", { name: "Review" })).toHaveTextContent("5");
+    const risksBtn = within(nav).getByRole("button", { name: "Risks" });
+    expect(within(risksBtn).getByLabelText("New notification")).toHaveClass("bg-red-500");
+    const reviewBtn = within(nav).getByRole("button", { name: "Review" });
+    expect(within(reviewBtn).getByLabelText("New notification")).toHaveClass("bg-success");
+    expect(reviewBtn).not.toHaveTextContent("5");
 
     fireEvent.click(within(nav).getByRole("button", { name: "Market" }));
+    await waitFor(() => expect(within(marketBtn).queryByLabelText("New notification")).toBeNull());
+    expect(within(reviewBtn).getByLabelText("New notification")).toBeInTheDocument();
     expect(await screen.findByText("Therapists spend up to ten hours a week on notes.")).toBeInTheDocument();
     expect(screen.getByText(/Confidence: Medium/)).toBeInTheDocument();
     expect(screen.getByText("Verified")).toBeInTheDocument();
@@ -645,6 +656,15 @@ describe("SignalDesk v4 shell", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /Open source 1/ })[0]);
     const drawer = await screen.findByRole("dialog", { name: "Source 1" });
     await waitFor(() => expect(within(drawer).getByText(/spend up to ten\s+hours every week writing session notes/).tagName).toBe("MARK"));
+    expect(within(drawer).getByRole("region", { name: "Important points for your project" })).toHaveTextContent(
+      "Therapists spend up to ten hours a week on notes.",
+    );
+    expect(within(drawer).queryByText("Help Center")).toBeNull();
+    expect(within(drawer).queryByText("Subscribe")).toBeNull();
+    expect(within(drawer).getByRole("link", { name: /Visit page/ })).toHaveAttribute(
+      "href",
+      "https://www.health.example/notes",
+    );
     expect(apiClient.getRunSource).toHaveBeenCalledWith(50, 1);
     fireEvent.click(within(drawer).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -707,7 +727,8 @@ describe("SignalDesk v4 shell", () => {
     apiClient.editRunMessage.mockResolvedValue(withMessages("What does TheraDoc cost?", "49 € per month [2]."));
     await logInAs();
     const box = await screen.findByLabelText("Message SignalDesk");
-    await screen.findByRole("region", { name: "Analysis progress" });
+    const progressRegion = await screen.findByRole("region", { name: "Analysis progress" });
+    expect(within(progressRegion).getByRole("button", { name: "Open Market" })).not.toHaveTextContent("2");
     fireEvent.change(box, { target: { value: "How long do notes take?" } });
     fireEvent.keyDown(box, { key: "Enter" });
     expect(await screen.findByText("ten hours")).toBeInTheDocument();
@@ -719,6 +740,31 @@ describe("SignalDesk v4 shell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Resend" }));
     await waitFor(() => expect(apiClient.editRunMessage).toHaveBeenCalledWith(50, 7, "What does TheraDoc cost?"));
     expect(await screen.findByText("49 € per month [2].")).toBeInTheDocument();
+
+    apiClient.deleteRunMessage.mockResolvedValue({ ...RUN, messages: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Undo message" }));
+    await waitFor(() => expect(apiClient.deleteRunMessage).toHaveBeenCalledWith(50, 7));
+    expect(screen.queryByText("What does TheraDoc cost?")).toBeNull();
+  });
+
+  it("welcome chat supports undoing the last step", async () => {
+    apiClient.listProjects.mockResolvedValue([project(2, "TheraNote")]);
+    apiClient.getIntake.mockResolvedValue({
+      ...ideaView,
+      step: "role",
+      can_undo: true,
+      transcript: [
+        { role: "assistant", text: "What are you building?" },
+        { role: "user", text: "TheraNote in France" },
+        { role: "assistant", text: "And you're the…" },
+      ],
+      question: { text: "And you're the…", chips: ["Founder/CEO"], skippable: true },
+    });
+    apiClient.undoIntake.mockResolvedValue({ ...ideaView, can_undo: false });
+    await logInAs();
+    fireEvent.click(await screen.findByRole("button", { name: "Undo message" }));
+    await waitFor(() => expect(apiClient.undoIntake).toHaveBeenCalledWith(2, 1));
+    expect(await screen.findByText(/What are you building\?/)).toBeInTheDocument();
   });
 
   it("Overview shows the critique and saves a suggestion to the Knowledge Hub only on click", async () => {
@@ -910,6 +956,97 @@ describe("SignalDesk v4 shell", () => {
     apiClient.unlinkTelegram.mockResolvedValue({ linked: false });
     fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
     await waitFor(() => expect(apiClient.unlinkTelegram).toHaveBeenCalled());
+  });
+
+  it("Customer Insights: Clay-style filter sidebar, table preview, similarity ranking and enrich actions", async () => {
+    const insightsRun = {
+      ...RUN,
+      findings: [
+        ...RUN.findings,
+        {
+          id: 41,
+          section: "customers",
+          claim: "Billing sync breaks every Friday.",
+          quote: "",
+          source_ref: 1,
+          confidence: "low",
+          verified: "unverified",
+          decision: "pending",
+          edited_text: null,
+          detail: { segment: "administrators" },
+        },
+      ],
+    };
+    const nav = await openWithRun(insightsRun);
+    fireEvent.click(within(nav).getByRole("button", { name: "Customer Insights" }));
+
+    expect(await screen.findByRole("complementary", { name: "Customer insight filters" })).toBeInTheDocument();
+    expect(screen.getByText("2 of 2 customer insights")).toBeInTheDocument();
+    expect(screen.getByText("Billing sync breaks every Friday.")).toBeInTheDocument();
+
+    // Filter by Verified quotes suggested filter -> hides the unverified row
+    fireEvent.click(screen.getByRole("button", { name: "Verified quotes" }));
+    expect(screen.getByText("1 of 2 customer insights")).toBeInTheDocument();
+    expect(screen.queryByText("Billing sync breaks every Friday.")).toBeNull();
+
+    // Clear filter and test table search
+    fireEvent.click(screen.getByRole("button", { name: /Clear \(1\)/ }));
+    fireEvent.change(screen.getByLabelText("Search customer insights"), { target: { value: "Friday" } });
+    expect(screen.getByText("1 of 2 customer insights")).toBeInTheDocument();
+    expect(within(screen.getByRole("table")).getByText("Billing sync breaks every Friday.")).toBeInTheDocument();
+  });
+
+  it("editing What I know when an analysis exists triggers a fresh analysis for an updated Overview", async () => {
+    apiClient.getProfile.mockResolvedValue([
+      field("idea", "The idea", "portal for students", { version: 1, source: "said" }),
+    ]);
+    apiClient.updateProfile.mockResolvedValue([
+      field("idea", "The idea", "ai agent builder", { version: 2, source: "edited" }),
+    ]);
+    apiClient.startRun.mockResolvedValueOnce({ id: 51, status: "queued" });
+    const nav = await openWithRun();
+    fireEvent.click(within(nav).getByRole("button", { name: "What I know" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Change The idea" }));
+    const input = screen.getByLabelText("The idea");
+    fireEvent.change(input, { target: { value: "ai agent builder" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save The idea" }));
+    await waitFor(() => expect(apiClient.updateProfile).toHaveBeenCalledWith(2, { idea: "ai agent builder" }));
+    await waitFor(() => expect(apiClient.startRun).toHaveBeenCalledWith(2, { planPause: false }));
+  });
+
+  it("SummaryCard includes a Project name input even when no startup_name was set", async () => {
+    const summaryView = {
+      status: "in_progress",
+      step: "summary",
+      transcript: [{ role: "assistant", text: "Here's what I've got.", step: "summary", kind: "question" }],
+      progress: { current: 5, total: 5 },
+      typed_answers: 1,
+      errors: [],
+      question: { text: "Here's what I've got.", chips: ["Looks good →"], skippable: false, kind: "summary" },
+      profile: [
+        field("startup_name", "Startup name", null),
+        field("idea", "The idea", "a portal for founders", { source: "said" }),
+      ],
+    };
+    const namedView = {
+      ...summaryView,
+      profile: [
+        field("startup_name", "Startup name", "FounderAgent", { source: "edited" }),
+        field("idea", "The idea", "a portal for founders", { source: "said" }),
+      ],
+    };
+    apiClient.listProjects.mockResolvedValue([project(2, "Untitled project", { intake_completed_at: null })]);
+    apiClient.getIntake.mockResolvedValueOnce(summaryView).mockResolvedValueOnce(namedView);
+    apiClient.updateProfile.mockResolvedValue(namedView.profile);
+
+    await logInAs();
+    const nameInput = await screen.findByLabelText("Project name");
+    expect(nameInput).toHaveValue("");
+    fireEvent.change(nameInput, { target: { value: "FounderAgent" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    await waitFor(() => expect(apiClient.updateProfile).toHaveBeenCalledWith(2, { startup_name: "FounderAgent" }));
+    await waitFor(() => expect(apiClient.getIntake).toHaveBeenCalledTimes(2));
   });
 
 });

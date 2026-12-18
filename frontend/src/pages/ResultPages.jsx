@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { BookmarkPlus, Check, Loader2, Play, RotateCcw } from "lucide-react";
 import { ConfidenceLine, EvidenceBadge, SourceChip, SourceDrawer } from "../components/Evidence";
-import { SECTION_LABEL } from "../components/RunProgress";
+import { CustomerInsightsView } from "../components/CustomerInsightsView";
+import { SECTION_LABEL, sectionDotClass } from "../components/RunProgress";
 import { EmptyState, ErrorBanner, LoadingState } from "../components/StateViews";
 import { CardHeader, Notice, PageHeader } from "../components/ui";
 import { useProjects } from "../context/ProjectContext";
@@ -33,12 +34,24 @@ function NoRun({ view, onStart, readOnly }) {
   );
 }
 
-function FindingCard({ finding, source, onOpenSource }) {
+function FindingCard({ finding, source, onOpenSource, boxed = false }) {
   const d = finding.detail || {};
   const extras = Object.entries(d).filter(([k]) => !["name", "url"].includes(k));
   return (
-    <li className="list-row flex-col items-stretch gap-2">
+    <li
+      className={
+        boxed
+          ? "card flex flex-col gap-2.5 rounded-xl border border-line-strong bg-surface p-4 shadow-xs"
+          : "list-row flex-col items-stretch gap-2"
+      }
+    >
       <div className="flex flex-wrap items-start gap-2">
+        {boxed && (
+          <span
+            aria-hidden="true"
+            className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${sectionDotClass(finding.section)}`}
+          />
+        )}
         <p className="min-w-0 flex-1 text-sm font-medium text-fg">{finding.edited_text || finding.claim}</p>
         <EvidenceBadge status={finding.verified} />
       </div>
@@ -48,8 +61,8 @@ function FindingCard({ finding, source, onOpenSource }) {
       {extras.length > 0 && (
         <dl className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
           {extras.map(([k, v]) => (
-            <div key={k} className="flex gap-1">
-              <dt className="text-fg-subtle">{k.replace(/_/g, " ")}:</dt>
+            <div key={k} className="flex gap-1.5">
+              <dt className="shrink-0 font-medium text-fg-subtle">{k.replace(/_/g, " ")}:</dt>
               <dd className="text-fg">{v}</dd>
             </div>
           ))}
@@ -68,13 +81,19 @@ function CompetitorCard({ finding, source, onOpenSource }) {
   return (
     <li className="card flex flex-col gap-2 p-4">
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="truncate text-sm font-semibold text-fg">{d.name || "Competitor"}</h3>
-          {d.url && (
-            <a href={d.url} target="_blank" rel="noopener noreferrer" className="link truncate text-xs">
-              {d.url.replace(/^https?:\/\/(www\.)?/, "")}
-            </a>
-          )}
+        <div className="flex min-w-0 items-start gap-2">
+          <span
+            aria-hidden="true"
+            className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${sectionDotClass(finding.section)}`}
+          />
+          <div className="min-w-0">
+            <h3 className="truncate text-sm font-semibold text-fg">{d.name || "Competitor"}</h3>
+            {d.url && (
+              <a href={d.url} target="_blank" rel="noopener noreferrer" className="link truncate text-xs">
+                {d.url.replace(/^https?:\/\/(www\.)?/, "")}
+              </a>
+            )}
+          </div>
         </div>
         <EvidenceBadge status={finding.verified} />
       </div>
@@ -146,6 +165,26 @@ export function SectionPage({ section, onStart }) {
     }
   };
 
+  if (section === "customers") {
+    return (
+      <CustomerInsightsView
+        run={run}
+        meta={meta}
+        findings={findings}
+        sources={sources}
+        byRef={byRef}
+        active={active}
+        readOnly={readOnly}
+        busy={busy}
+        error={error}
+        onRetry={retry}
+        onOpenSource={setDrawer}
+        drawer={drawer}
+        onCloseDrawer={() => setDrawer(null)}
+      />
+    );
+  }
+
   return (
     <div className="mx-auto w-full max-w-[820px] space-y-5">
       <PageHeader title={copy.title} description={copy.description} />
@@ -170,6 +209,12 @@ export function SectionPage({ section, onStart }) {
           <ul className="grid gap-3 sm:grid-cols-2">
             {findings.map((f) => (
               <CompetitorCard key={f.id} finding={f} source={byRef[f.source_ref]} onOpenSource={setDrawer} />
+            ))}
+          </ul>
+        ) : section === "market" || section === "risks" || section === "opportunities" ? (
+          <ul className="space-y-4">
+            {findings.map((f) => (
+              <FindingCard key={f.id} finding={f} source={byRef[f.source_ref]} onOpenSource={setDrawer} boxed />
             ))}
           </ul>
         ) : (
@@ -283,7 +328,10 @@ export function OverviewPage({ onNavigate, onStart }) {
           return (
             <section key={s} className="card flex flex-col p-4">
               <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-fg">{SECTION_LABEL[s]}</h2>
+                <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-fg">
+                  <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${sectionDotClass(s)}`} />
+                  {SECTION_LABEL[s]}
+                </h2>
                 <button type="button" className="link text-xs" onClick={() => onNavigate(s)}>
                   See all{meta.count ? ` ${meta.count}` : ""}
                 </button>

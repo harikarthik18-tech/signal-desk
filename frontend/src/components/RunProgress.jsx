@@ -10,6 +10,12 @@ export const SECTION_LABEL = {
   risks: "Risks",
 };
 
+export function sectionDotClass(section) {
+  if (section === "risks") return "bg-red-500";
+  if (section === "opportunities") return "bg-yellow-400";
+  return "bg-success";
+}
+
 const STAGES = [
   ["context", "Reading what I know"],
   ["plan", "Planning the research"],
@@ -110,7 +116,12 @@ export function RunProgress({ run, onOpenSection, onRetry, readOnly }) {
               <button key={s} type="button" onClick={() => onOpenSection(s)} className="btn btn-secondary btn-sm" aria-label={`Open ${SECTION_LABEL[s]}`}>
                 {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : bad ? <AlertTriangle className="text-warning" aria-hidden="true" /> : null}
                 {SECTION_LABEL[s]}
-                {meta.status === "done" && <span className="count">{meta.count ?? 0}</span>}
+                {meta.status === "done" && (meta.count ?? 0) > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className={`h-1.5 w-1.5 rounded-full ${sectionDotClass(s)}`}
+                  />
+                )}
               </button>
             );
           })}

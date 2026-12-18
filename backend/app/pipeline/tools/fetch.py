@@ -13,7 +13,7 @@ import httpx
 from app.core.config import Settings
 from app.core.logging import get_logger
 from app.services.collector import FetchError, _fetch_once_safe_redirects
-from app.services.extractor import extract_readable_text
+from app.services.extractor import extract_readable_text, strip_footer_noise
 from app.services.integrations import reader
 from app.services.robots import RobotsChecker
 from app.services.url_guard import UnsafeURLError, validate_public_url
@@ -58,7 +58,7 @@ async def fetch_page(url: str, settings: Settings) -> Page:
     if reader.is_enabled(settings):
         text = await reader.read_url(clean, max_chars=MAX_TEXT, settings=settings)
         if text and len(text) > 200:
-            return Page(clean, text, "jina")
+            return Page(clean, strip_footer_noise(text)[:MAX_TEXT], "jina")
 
     try:
         async with httpx.AsyncClient(timeout=15.0, headers={"User-Agent": USER_AGENT}) as client:

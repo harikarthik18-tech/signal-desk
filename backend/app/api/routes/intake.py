@@ -19,11 +19,16 @@ class IntakeAnswer(BaseModel):
     message: Optional[str] = Field(default=None, max_length=2000)
     chip: Optional[str] = Field(default=None, max_length=200)
     skip: bool = False
+    help: bool = False
     connectors: Optional[Dict[str, Dict[str, Any]]] = None
 
 
 class ChatEdit(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
+
+
+class IntakeUndo(BaseModel):
+    transcript_index: Optional[int] = Field(default=None, ge=0)
 
 
 @router.get("/intake")
@@ -58,6 +63,7 @@ async def post_intake(
             message=payload.message,
             chip=payload.chip,
             skip=payload.skip,
+            help=payload.help,
             connectors=payload.connectors,
         )
     except intake_service.IntakeError as exc:
@@ -75,6 +81,28 @@ def restart_intake(
 ) -> Dict[str, Any]:
     """Walk through the welcome chat again; current answers stay until replaced."""
     state = intake_service.restart(db, project, current_user)
+    db.commit()
+    return intake_service.view(db, project, current_user, state)
+
+
+@router.post("/intake/undo")
+def undo_intake(
+    payload: Optional[IntakeUndo] = None,
+    project: Project = Depends(get_owned_project),
+    current_user: User = Depends(get_writable_user),
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
+    """Undo the last answer (or rewind to before ``transcript_index``) in the welcome conversation."""
+    try:
+        state = intake_service.undo(
+            db,
+            project,
+            current_user,
+            transcript_index=payload.transcript_index if payload else None,
+        )
+    except intake_service.IntakeError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     db.commit()
     return intake_service.view(db, project, current_user, state)
 
