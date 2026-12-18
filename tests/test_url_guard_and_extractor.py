@@ -52,6 +52,61 @@ def test_validate_public_url_allows_public_ip(monkeypatch) -> None:
     assert result == "https://competitor.example/pricing"
 
 
+def test_clean_source_text_reads_markdown_tables_and_drops_junk() -> None:
+    from app.services.extractor import clean_source_text
+
+    raw = """# India Tokenization Market to 2032
+## Overview
+The India Tokenization Market is expected to reach 294.18 USD Million by 2032.
+
+## India Tokenization Market Data Coverage Insights
+|  |  |
+| --- | --- |
+| Study Period | 2024-2032 |
+| Market Value in 2024 | **90.19 USD Million** |
+| Market Segments Covered | Offering,Organization Size,Deployment,End User |
+| Hidden Row | [...] |
+
+no-access
+Unlock Premium
+Related industry reports
+Some unrelated report title
+
+Contact Us
+Help Center
+[Support](https://support.example/help)
+"""
+    out = clean_source_text(raw)
+    assert "Study Period: 2024-2032" in out
+    assert "Market Value in 2024: 90.19 USD Million" in out
+    assert "Market Segments Covered: Offering, Organization Size, Deployment, End User" in out
+    assert "|" not in out and "#" not in out and "**" not in out
+    assert "no-access" not in out
+    assert "Unlock Premium" not in out
+    assert "Some unrelated report title" not in out
+    assert "Contact Us" in out
+    assert "Help Center" in out
+    assert "[Support](https://support.example/help)" in out
+
+
+def test_clean_source_text_strips_rss_and_trailing_footer() -> None:
+    from app.services.extractor import clean_source_text
+
+    raw = (
+        "<rss><channel><item><title>Acme launches clinic notes tool</title>"
+        "<description><![CDATA[<p>Acme built **AI notes** for &amp; solo therapists.</p>]]></description>"
+        "</item></channel></rss>\n"
+        "Article body long enough line that explains the product in detail for therapists everywhere.\n"
+        "Help Center\nContact Us\nSubscribe\nInstagram\n© 2026 Acme. All rights reserved."
+    )
+    out = clean_source_text(raw)
+    assert "Acme launches clinic notes tool" in out
+    assert "Acme built AI notes for & solo therapists." in out
+    assert "<" not in out and "&amp;" not in out
+    assert "Help Center" in out and "Contact Us" in out
+    assert "Subscribe" not in out and "Instagram" not in out and "All rights reserved" not in out
+
+
 def test_extract_readable_text_strips_navigation_scripts_and_footers() -> None:
     html = """
     <!doctype html>

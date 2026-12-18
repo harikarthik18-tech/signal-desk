@@ -1,57 +1,73 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  Bell,
-  Bookmark,
-  Bot,
-  Building2,
+  AlertTriangle,
+  Archive,
+  ArchiveRestore,
+  Brain,
+  Check,
+  ChevronDown,
   ChevronsLeft,
   ChevronsRight,
+  Copy,
   FileText,
+  History,
   LayoutDashboard,
   LifeBuoy,
   Lightbulb,
+  Loader2,
+  Lock,
   LogOut,
   Menu,
+  MessageCircle,
   MessageSquareQuote,
+  Pencil,
+  Plug,
+  Plus,
   Radar,
-  Search,
-  Settings as SettingsIcon,
+  RotateCcw,
   ShieldCheck,
+  Sparkles,
   Swords,
+  Trash2,
+  UserRound,
   X,
 } from "lucide-react";
-import { loadRuns } from "../lib/researchStore";
+import { extractErrorMessage } from "../api/client";
+import { useProjects } from "../context/ProjectContext";
+import { sectionDotClass } from "./RunProgress";
 
-const NAV_GROUPS = [
+/**
+ * Sidebar map. Result views (Current analysis) are read-only and fill in
+ * automatically from the pipeline; the only place to type is Chat.
+ */
+export const NAV_GROUPS = [
   {
-    label: "Main",
+    label: "Current analysis",
     items: [
-      { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { id: "agent", label: "AI Research Agent", icon: Bot },
-      { id: "market", label: "Market Research", icon: Radar },
-      { id: "competitors", label: "Competitor Analysis", icon: Swords },
+      { id: "chat", label: "Chat", icon: MessageCircle },
+      { id: "overview", label: "Overview", icon: LayoutDashboard },
+      { id: "market", label: "Market", icon: Radar },
+      { id: "competitors", label: "Competitors", icon: Swords },
       { id: "customers", label: "Customer Insights", icon: MessageSquareQuote },
-      { id: "opportunities", label: "Opportunity Discovery", icon: Lightbulb },
+      { id: "opportunities", label: "Opportunities", icon: Lightbulb },
+      { id: "risks", label: "Risks", icon: AlertTriangle },
     ],
   },
   {
-    label: "Workspace",
+    label: "Decide",
     items: [
-      { id: "reviews", label: "Human Review Center", icon: ShieldCheck },
-      { id: "reports", label: "Reports & History", icon: FileText },
-      { id: "saved", label: "Saved Research", icon: Bookmark },
+      { id: "reviews", label: "Review", icon: ShieldCheck },
+      { id: "report", label: "Report", icon: FileText },
     ],
   },
   {
-    label: "Preferences",
+    label: "Project",
     items: [
-      { id: "profile", label: "My Startup Profile", icon: Building2 },
-      { id: "settings", label: "Settings", icon: SettingsIcon },
+      { id: "history", label: "History", icon: History },
+      { id: "know", label: "What I know", icon: Sparkles },
+      { id: "knowledge", label: "Knowledge Hub", icon: Brain },
+      { id: "connectors", label: "Connectors", icon: Plug },
     ],
-  },
-  {
-    label: "Support",
-    items: [{ id: "help", label: "Help & Support", icon: LifeBuoy }],
   },
 ];
 
@@ -69,52 +85,374 @@ function Wordmark({ compact = false }) {
   );
 }
 
-export function Layout({
-  activeTab,
-  onSelectTab,
-  pendingReviewsCount = 0,
-  user,
-  onLogout,
-  children,
-}) {
+function ProjectAvatar({ name, size = "h-6 w-6" }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex ${size} shrink-0 items-center justify-center rounded-md border border-line-strong bg-subtle text-xs font-semibold text-fg`}
+    >
+      {(name || "?").trim().charAt(0).toUpperCase() || "?"}
+    </span>
+  );
+}
+
+/** Inline text edit: click → type → Enter saves, Escape cancels. */
+function InlineRename({ initial, onSave, onCancel }) {
+  const [value, setValue] = useState(initial);
+  const ref = useRef(null);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  const commit = () => {
+    const next = value.trim();
+    if (next && next !== initial) onSave(next);
+    else onCancel();
+  };
+  return (
+    <input
+      ref={ref}
+      aria-label="Project name"
+      value={value}
+      maxLength={120}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") commit();
+        if (e.key === "Escape") onCancel();
+      }}
+      className="input input-sm"
+    />
+  );
+}
+
+function ProjectSwitcher({ collapsed, onToast, onNavigate }) {
+  const {
+    projects,
+    currentProject,
+    readOnly,
+    selectProject,
+    addProject,
+    renameProject,
+    setArchived,
+    removeProject,
+    duplicate,
+    restore,
+    listDeleted,
+  } = useProjects();
+  const [open, setOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleted, setDeleted] = useState(null); // null = not loaded
+  const [error, setError] = useState("");
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (!open) {
+      setConfirmDelete(false);
+      setDeleted(null);
+      setError("");
+      return undefined;
+    }
+    const onClick = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const guard = async (fn) => {
+    setError("");
+    try {
+      await fn();
+    } catch (err) {
+      setError(extractErrorMessage(err, "That didn't work. Please try again."));
+    }
+  };
+
+  const active = projects.filter((p) => p.status !== "archived");
+  const archived = projects.filter((p) => p.status === "archived");
+  const name = currentProject?.name || "No project";
+
+  if (renaming && currentProject && !collapsed) {
+    return (
+      <div className="px-2 pt-3">
+        <InlineRename
+          initial={currentProject.name}
+          onCancel={() => setRenaming(false)}
+          onSave={(next) =>
+            guard(async () => {
+              await renameProject(currentProject.id, next);
+              setRenaming(false);
+            })
+          }
+        />
+      </div>
+    );
+  }
+
+  const row = (p) => (
+    <li key={p.id}>
+      <button
+        type="button"
+        role="menuitemradio"
+        aria-checked={p.id === currentProject?.id}
+        onClick={() => {
+          selectProject(p.id);
+          setOpen(false);
+        }}
+        className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-fg hover:bg-subtle"
+      >
+        <ProjectAvatar name={p.name} size="h-5 w-5" />
+        <span className="flex-1 truncate">{p.name}</span>
+        {p.id === currentProject?.id && <Check className="h-4 w-4 text-fg-muted" aria-hidden="true" />}
+      </button>
+    </li>
+  );
+
+  return (
+    <div ref={ref} className={`relative ${collapsed ? "px-2 pt-3" : "px-2 pt-3"}`}>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Current project: ${name}. Switch project`}
+        title={collapsed ? name : undefined}
+        onClick={() => setOpen((v) => !v)}
+        className={`flex w-full cursor-pointer items-center gap-2 rounded-md border border-line bg-surface text-sm hover:bg-subtle ${
+          collapsed ? "justify-center p-1.5" : "px-2 py-1.5"
+        }`}
+      >
+        <ProjectAvatar name={name} />
+        {!collapsed && (
+          <>
+            <span className="flex-1 truncate text-left font-medium text-fg">{name}</span>
+            <ChevronDown className="h-4 w-4 text-fg-subtle" aria-hidden="true" />
+          </>
+        )}
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          aria-label="Projects"
+          className={`absolute z-50 mt-1 w-64 overflow-hidden rounded-lg border border-line bg-surface shadow-lg ${
+            collapsed ? "left-full top-0 ml-2" : "left-2 right-2 w-auto"
+          }`}
+        >
+          {error && <p role="alert" className="border-b border-line px-3 py-2 text-xs text-danger">{error}</p>}
+          <div className="max-h-72 overflow-y-auto p-1">
+            <p className="px-2 pb-1 pt-1.5 text-xs font-medium text-fg-subtle">Projects</p>
+            <ul>{active.map(row)}</ul>
+            {archived.length > 0 && (
+              <>
+                <p className="px-2 pb-1 pt-2 text-xs font-medium text-fg-subtle">Archived</p>
+                <ul>{archived.map(row)}</ul>
+              </>
+            )}
+          </div>
+
+          {!readOnly && (
+            <div className="border-t border-line p-1">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() =>
+                  guard(async () => {
+                    await addProject();
+                    setOpen(false);
+                    onNavigate("chat");
+                  })
+                }
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-fg hover:bg-subtle"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" /> New project
+              </button>
+              {currentProject && (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpen(false);
+                      setRenaming(true);
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-fg hover:bg-subtle"
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden="true" /> Rename
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() =>
+                      guard(async () => {
+                        await duplicate(currentProject.id);
+                        setOpen(false);
+                      })
+                    }
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-fg hover:bg-subtle"
+                  >
+                    <Copy className="h-4 w-4" aria-hidden="true" /> Duplicate (same team, new idea)
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() =>
+                      guard(async () => {
+                        await setArchived(currentProject.id, currentProject.status !== "archived");
+                        setOpen(false);
+                      })
+                    }
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-fg hover:bg-subtle"
+                  >
+                    {currentProject.status === "archived" ? (
+                      <>
+                        <ArchiveRestore className="h-4 w-4" aria-hidden="true" /> Unarchive
+                      </>
+                    ) : (
+                      <>
+                        <Archive className="h-4 w-4" aria-hidden="true" /> Archive
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      if (!confirmDelete) {
+                        setConfirmDelete(true);
+                        return;
+                      }
+                      const target = currentProject;
+                      guard(async () => {
+                        await removeProject(target.id);
+                        setOpen(false);
+                        onToast({
+                          text: `“${target.name}” deleted. You can restore it for 30 days.`,
+                          actionLabel: "Undo",
+                          action: () => restore(target.id),
+                        });
+                      });
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-danger hover:bg-danger-bg"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    {confirmDelete ? "Click again to delete" : "Delete"}
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                aria-expanded={deleted !== null}
+                onClick={() =>
+                  deleted !== null
+                    ? setDeleted(null)
+                    : guard(async () => setDeleted(await listDeleted()))
+                }
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-fg-muted hover:bg-subtle"
+              >
+                <RotateCcw className="h-4 w-4" aria-hidden="true" /> Recently deleted
+              </button>
+              {deleted !== null && (
+                <ul className="pb-1 pl-8 pr-1">
+                  {deleted.length === 0 && <li className="py-1 text-xs text-fg-subtle">Nothing to restore.</li>}
+                  {deleted.map((p) => (
+                    <li key={p.id} className="flex items-center gap-2 py-0.5 text-sm">
+                      <span className="flex-1 truncate text-fg-muted">{p.name}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          guard(async () => {
+                            await restore(p.id);
+                            setOpen(false);
+                          })
+                        }
+                        className="btn btn-ghost btn-sm"
+                      >
+                        Restore
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NavButton({ item, active, collapsed, badge, onSelect }) {
+  const Icon = item.icon;
+  const showBadge = badge !== undefined && badge !== null && badge !== 0 && badge !== "";
+  const dotColor = sectionDotClass(item.id);
+  return (
+    <button
+      type="button"
+      title={collapsed ? item.label : undefined}
+      aria-label={item.label}
+      aria-current={active ? "page" : undefined}
+      onClick={() => onSelect(item.id)}
+      className={`relative flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-md text-sm transition-colors ${
+        collapsed ? "justify-center px-0" : "px-2.5"
+      } ${active ? "bg-subtle font-medium text-fg" : "text-fg-muted hover:bg-subtle hover:text-fg"}`}
+    >
+      {active && <span aria-hidden="true" className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-fg" />}
+      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+      {!collapsed && <span className="flex-1 truncate text-left">{item.label}</span>}
+      {showBadge &&
+        (collapsed ? (
+          <span
+            aria-hidden="true"
+            className={`absolute right-1.5 top-1 h-1.5 w-1.5 rounded-full ${badge === "!" ? "bg-warning" : dotColor}`}
+          />
+        ) : badge === "locked" ? (
+          <Lock className="h-3.5 w-3.5 text-fg-subtle" aria-label="Locked until reviewed" />
+        ) : badge === "running" ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-fg-subtle" aria-label="Working" />
+        ) : badge === "!" ? (
+          <AlertTriangle className="h-3.5 w-3.5 text-warning" aria-label="Needs attention" />
+        ) : (
+          <span
+            aria-label="New notification"
+            className={`h-2 w-2 shrink-0 rounded-full ${dotColor}`}
+          />
+        ))}
+    </button>
+  );
+}
+
+export function Layout({ activeTab, onSelectTab, badges = {}, user, onLogout, onNewAnalysis, children }) {
+  const { readOnly } = useProjects();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [showNotif, setShowNotif] = useState(false);
-  const [draftCount, setDraftCount] = useState(0);
-  const notifRef = useRef(null);
+  const [toast, setToast] = useState(null);
 
   const handleSelect = (id) => {
     onSelectTab(id);
     setMobileOpen(false);
-    setShowNotif(false);
   };
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const t = setTimeout(() => setToast(null), 10000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && setMobileOpen(false);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
 
   const displayName = user?.full_name || user?.email || "User";
-  const avatarInitial = displayName.charAt(0).toUpperCase();
-
-  const openNotifications = () => {
-    setDraftCount(loadRuns().filter((r) => r.status === "draft").length);
-    setShowNotif((v) => !v);
-  };
-
-  // Close menus with Escape; close the notifications menu on outside click.
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === "Escape") {
-        setShowNotif(false);
-        setMobileOpen(false);
-      }
-    };
-    const onClick = (e) => {
-      if (notifRef.current && !notifRef.current.contains(e.target)) setShowNotif(false);
-    };
-    document.addEventListener("keydown", onKey);
-    document.addEventListener("mousedown", onClick);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("mousedown", onClick);
-    };
-  }, []);
 
   const renderNav = (isCollapsed, showToggle) => (
     <div className="flex h-full flex-col">
@@ -136,6 +474,26 @@ export function Layout({
         )}
       </div>
 
+      <ProjectSwitcher collapsed={isCollapsed} onToast={setToast} onNavigate={handleSelect} />
+
+      {!readOnly && (
+        <div className="px-2 pt-2">
+          <button
+            type="button"
+            onClick={() => {
+              onNewAnalysis?.();
+              setMobileOpen(false);
+            }}
+            title={isCollapsed ? "Run new analysis" : undefined}
+            aria-label="Run new analysis"
+            className={`btn btn-primary btn-sm w-full ${isCollapsed ? "btn-icon" : ""}`}
+          >
+            <Plus aria-hidden="true" />
+            {!isCollapsed && "Run new analysis"}
+          </button>
+        </div>
+      )}
+
       <nav aria-label="Primary Navigation" className="flex-1 overflow-y-auto px-2 py-3">
         {NAV_GROUPS.map((group, gi) => (
           <div key={group.label} className={gi > 0 ? "mt-4" : ""}>
@@ -145,75 +503,54 @@ export function Layout({
               <div className="px-2.5 pb-1 text-xs font-medium text-fg-subtle">{group.label}</div>
             )}
             <ul className="space-y-0.5">
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                const showCount = item.id === "reviews" && pendingReviewsCount > 0;
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      title={isCollapsed ? item.label : undefined}
-                      aria-label={item.label}
-                      aria-current={isActive ? "page" : undefined}
-                      onClick={() => handleSelect(item.id)}
-                      className={`relative flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-md text-sm transition-colors ${
-                        isCollapsed ? "justify-center px-0" : "px-2.5"
-                      } ${
-                        isActive
-                          ? "bg-subtle font-medium text-fg"
-                          : "text-fg-muted hover:bg-subtle hover:text-fg"
-                      }`}
-                    >
-                      {isActive && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-fg"
-                        />
-                      )}
-                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      {!isCollapsed && <span className="flex-1 truncate text-left">{item.label}</span>}
-                      {showCount &&
-                        (isCollapsed ? (
-                          <span
-                            aria-hidden="true"
-                            className="absolute right-1.5 top-1 h-1.5 w-1.5 rounded-full bg-fg"
-                          />
-                        ) : (
-                          <span className="count">{pendingReviewsCount}</span>
-                        ))}
-                    </button>
-                  </li>
-                );
-              })}
+              {group.items.map((item) => (
+                <li key={item.id}>
+                  <NavButton
+                    item={item}
+                    active={activeTab === item.id}
+                    collapsed={isCollapsed}
+                    badge={badges[item.id]}
+                    onSelect={handleSelect}
+                  />
+                </li>
+              ))}
             </ul>
           </div>
         ))}
       </nav>
 
-      <div className={`shrink-0 border-t border-line p-2 ${isCollapsed ? "space-y-1" : ""}`}>
-        <div className={`flex items-center gap-2.5 ${isCollapsed ? "flex-col" : "px-1.5 py-1"}`}>
-          <span
-            aria-hidden="true"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line-strong bg-subtle text-xs font-medium text-fg"
-          >
-            {avatarInitial}
-          </span>
-          {!isCollapsed && (
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium text-fg">{displayName}</div>
-              {user?.full_name && user?.email && (
-                <div className="truncate text-xs text-fg-subtle">{user.email}</div>
-              )}
-            </div>
-          )}
+      <div className={`shrink-0 space-y-0.5 border-t border-line p-2`}>
+        <NavButton
+          item={{ id: "help", label: "Help", icon: LifeBuoy }}
+          active={activeTab === "help"}
+          collapsed={isCollapsed}
+          onSelect={handleSelect}
+        />
+        <div className={`flex items-center gap-1 ${isCollapsed ? "flex-col" : ""}`}>
           <button
             type="button"
-            onClick={onLogout}
-            aria-label="Logout"
-            title="Log out"
-            className="btn btn-ghost btn-sm btn-icon"
+            onClick={() => handleSelect("account")}
+            aria-current={activeTab === "account" ? "page" : undefined}
+            aria-label="Account"
+            title={isCollapsed ? displayName : undefined}
+            className={`flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md py-1 text-left hover:bg-subtle ${
+              isCollapsed ? "justify-center px-0" : "px-1.5"
+            } ${activeTab === "account" ? "bg-subtle" : ""}`}
           >
+            <span
+              aria-hidden="true"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line-strong bg-subtle text-xs font-medium text-fg"
+            >
+              {user ? displayName.charAt(0).toUpperCase() : <UserRound className="h-4 w-4" />}
+            </span>
+            {!isCollapsed && (
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium text-fg">{displayName}</span>
+                <span className="block truncate text-xs text-fg-subtle">{readOnly ? "Demo (read-only)" : "Account"}</span>
+              </span>
+            )}
+          </button>
+          <button type="button" onClick={onLogout} aria-label="Logout" title="Log out" className="btn btn-ghost btn-sm btn-icon">
             <LogOut />
           </button>
         </div>
@@ -258,78 +595,34 @@ export function Layout({
 
       {/* Main content */}
       <main className={`flex min-h-0 flex-1 flex-col ${collapsed ? "md:pl-16" : "md:pl-60"}`}>
-        {/* Top bar: search, notifications */}
-        <div className="flex h-14 w-full shrink-0 items-center gap-3 border-b border-line bg-surface px-4 sm:px-6 lg:px-8">
-          <div className="relative min-w-0 flex-1 sm:max-w-md">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              aria-label="Search competitors, URLs, or keywords"
-              placeholder="Search competitors, URLs, or keywords"
-              className="input pl-9"
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handleSelect("agent");
-              }}
-            />
+        {readOnly && (
+          <div role="status" className="shrink-0 border-b border-warning-line bg-warning-bg px-4 py-2 text-sm text-warning sm:px-6 lg:px-8">
+            You're viewing the read-only demo. Create a free account to analyse your own startup.
           </div>
-
-          <div className="relative ml-auto shrink-0" ref={notifRef}>
-            <button
-              type="button"
-              aria-label="Notifications"
-              aria-haspopup="menu"
-              aria-expanded={showNotif}
-              onClick={openNotifications}
-              className="btn btn-ghost btn-icon relative"
-            >
-              <Bell />
-              {(pendingReviewsCount > 0 || draftCount > 0) && (
-                <span aria-hidden="true" className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-fg" />
-              )}
-            </button>
-            {showNotif && (
-              <div
-                role="menu"
-                aria-label="Notifications"
-                className="absolute right-0 top-full z-40 mt-2 w-72 overflow-hidden rounded-lg border border-line bg-surface shadow-lg"
+        )}
+        {toast && (
+          <div role="status" className="flex shrink-0 items-center gap-3 border-b border-line bg-subtle px-4 py-2 text-sm text-fg sm:px-6 lg:px-8">
+            <span className="flex-1">{toast.text}</span>
+            {toast.action && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={async () => {
+                  try {
+                    await toast.action();
+                  } finally {
+                    setToast(null);
+                  }
+                }}
               >
-                <p className="border-b border-line px-3 py-2 text-xs font-medium text-fg-subtle">Notifications</p>
-                <div className="p-1">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => handleSelect("reviews")}
-                    className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-2 text-left text-sm text-fg hover:bg-subtle"
-                  >
-                    Human review required
-                    <span className="count">{pendingReviewsCount}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => handleSelect("agent")}
-                    className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-2 text-left text-sm text-fg hover:bg-subtle"
-                  >
-                    Agent drafts awaiting approval
-                    <span className="count">{draftCount}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => handleSelect("reports")}
-                    className="flex w-full cursor-pointer rounded-md px-2.5 py-2 text-left text-sm text-fg hover:bg-subtle"
-                  >
-                    Generated reports — open Reports &amp; History
-                  </button>
-                </div>
-              </div>
+                {toast.actionLabel}
+              </button>
             )}
+            <button type="button" aria-label="Dismiss" className="btn btn-ghost btn-sm btn-icon" onClick={() => setToast(null)}>
+              <X />
+            </button>
           </div>
-        </div>
-
+        )}
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</div>
       </main>
     </div>

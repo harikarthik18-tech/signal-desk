@@ -17,7 +17,8 @@ SignalDesk AI runs as two Railway services from the same GitHub repository (auto
 | `UPSTASH_REDIS_REST_TOKEN` | Your Upstash token (auto-resolves `rediss://default:<token>@<host>:6379`) |
 | `CELERY_TASK_ALWAYS_EAGER` | `true` (if running single API service without a separate Celery worker; set `false` if you deploy a separate `celery` worker service) |
 | `JWT_SECRET_KEY` | Strong 64+ char random secret (must not contain `change-me`) |
-| `CORS_ORIGINS` | `https://<your-frontend-service>.up.railway.app` |
+| `CORS_ORIGINS` | `https://frontend-production-17f50e5e.up.railway.app` |
+| `APP_PUBLIC_URL` | `https://frontend-production-17f50e5e.up.railway.app` |
 | `GROQ_API_KEY` | Your Groq API key |
 | `TAVILY_API_KEY` | Your Tavily API key |
 | `CLOUDINARY_CLOUD_NAME` | Your Cloudinary cloud name |
@@ -40,6 +41,17 @@ SignalDesk AI runs as two Railway services from the same GitHub repository (auto
 ### Required Frontend Environment Variables in Railway
 | Variable | Value / Notes |
 | --- | --- |
-| `VITE_API_BASE_URL` | `https://<your-backend-service>.up.railway.app` (baked at build time via `ARG VITE_API_BASE_URL`) |
+| `VITE_API_BASE_URL` | `https://backend-production-1f8b9c8d.up.railway.app` (baked at build time via `ARG VITE_API_BASE_URL` / `frontend/.env.production`) |
+
+## 3. Auto-Deploying on GitHub Push
+
+You can deploy automatically on push to `main` or `dev-harik` in either of two ways:
+
+1. **Railway Native GitHub Integration (no extra tokens needed):**
+   - Connect `harikarthik18-tech/signal-desk` in the Railway Dashboard for each service with **Root Directory** set to `backend` or `frontend`.
+   - Railway reads [backend/railway.json](../backend/railway.json) and [frontend/railway.json](../frontend/railway.json) automatically (`watchPatterns` ensures each service only rebuilds when its folder changes).
+2. **GitHub Actions Deploy Workflow (runs Railway CLI on Ubuntu, bypassing Windows binary restrictions):**
+   - Defined in [.github/workflows/deploy-railway.yml](../.github/workflows/deploy-railway.yml).
+   - Add a **Project Token** from Railway as GitHub repository secret `RAILWAY_TOKEN` (and optionally repo variables `RAILWAY_BACKEND_SERVICE` / `RAILWAY_FRONTEND_SERVICE` if your Railway service names differ from `backend` / `frontend`).
 
 > After the frontend deploys, copy its public Railway URL into the backend's `CORS_ORIGINS` variable.

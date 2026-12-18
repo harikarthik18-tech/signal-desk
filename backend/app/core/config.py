@@ -1,4 +1,6 @@
 from functools import lru_cache
+import hashlib
+import hmac
 from typing import Annotated, List
 from urllib.parse import urlparse
 
@@ -41,9 +43,15 @@ class Settings(BaseSettings):
 
     jwt_secret_key: str = _DEV_DEFAULT_JWT_SECRET
     jwt_algorithm: str = "HS256"
+    # Fernet key for connector secrets (generate: python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())")
+    connector_encryption_key: str = ""
     access_token_expire_minutes: int = 60
 
-    cors_origins: Annotated[List[str], NoDecode] = ["http://localhost:5173", "http://localhost:3000"]
+    cors_origins: Annotated[List[str], NoDecode] = [
+        "http://localhost:5173",
+        "http://localhost:3000",
+        "https://frontend-production-17f50e5e.up.railway.app",
+    ]
 
     # Page collection (Phase 2)
     fetcher_user_agent: str = "SignalDeskBot/1.0 (+https://signaldesk.ai)"
@@ -58,36 +66,47 @@ class Settings(BaseSettings):
     playwright_fallback_enabled: bool = True
     playwright_timeout_ms: int = 15000
 
-    # Background jobs, scheduler & DLQ (Phase 3)
-    celery_broker_url: str = ""
-    celery_result_backend: str = ""
-    celery_task_always_eager: bool = False
-    celery_max_retries: int = 3
-    celery_retry_backoff_seconds: int = 2
-    dlq_queue_name: str = "signaldesk.dlq"
-    dlq_redis_list_key: str = "signaldesk:dlq:jobs"
-    scan_lock_ttl_seconds: int = 300
-    weekly_scan_day_of_week: str = "mon"
-    weekly_scan_hour: int = 2
-    weekly_scan_minute: int = 0
-
-    # Temporal research-workflow orchestration (optional, feature-flagged).
-    # Celery+Redis remain the execution engine for scans; Temporal only
-    # orchestrates long-running Research Agent workflows with human review.
-    # Disabled by default: when False, research-workflow endpoints return
-    # 503 and the frontend falls back to its local generator.
-    temporal_enabled: bool = False
-    temporal_address: str = "localhost:7233"
-    temporal_namespace: str = "default"
-    temporal_task_queue: str = "signaldesk-research"
-    temporal_review_timeout_days: int = 7
-
     # AI analysis (Phase 4: Groq cloud + optional Ollama fallback)
     groq_api_key: str = ""
     groq_base_url: str = "https://api.groq.com/openai/v1"
     groq_primary_model: str = "openai/gpt-oss-120b"
     groq_secondary_model: str = "openai/gpt-oss-20b"
     tavily_api_key: str = ""
+    # Knowledge Hub embeddings (free tier). "auto" = Gemini when a key is set,
+    # otherwise keyword retrieval. "ollama" uses a local embedding model.
+    embedding_provider: str = "auto"
+    gemini_api_key: str = ""
+    gemini_embedding_model: str = "gemini-embedding-001"
+    ollama_embedding_model: str = "nomic-embed-text"
+    embedding_dimensions: int = 768
+    knowledge_max_memories: int = 400
+
+    # ---- Integrations (each is off until its key is set) -------------------
+    app_public_url: str = "http://localhost:5173"
+    telegram_bot_token: str = ""
+    telegram_bot_username: str = ""
+    telegram_webhook_secret: str = ""
+    telegram_api_base: str = "https://api.telegram.org"
+    telegram_polling_enabled: bool = False
+    # Jina Reader (clean page text; key optional, raises the free rate limit)
+    jina_reader_enabled: bool = True
+    jina_api_key: str = ""
+    # Customer discovery sources
+    reddit_client_id: str = ""
+    reddit_client_secret: str = ""
+    reddit_user_agent: str = "SignalDesk/1.0 (customer discovery)"
+    hackernews_enabled: bool = True
+    producthunt_token: str = ""
+    # Notion export (internal integration token + database id)
+    notion_token: str = ""
+    notion_database_id: str = ""
+    # Google service account (Sheets export, Calendar meeting prep)
+    google_service_account_file: str = ""
+    google_sheets_spreadsheet_id: str = ""
+    google_calendar_id: str = ""
+    # Sentry error monitoring
+    sentry_dsn: str = ""
+    sentry_traces_sample_rate: float = 0.0
     ollama_base_url: str = "http://localhost:11434"
     ollama_secondary_url: str = ""
     ollama_primary_model: str = "qwen3:4b"
@@ -123,11 +142,15 @@ class Settings(BaseSettings):
     def resolved_ollama_secondary_url(self) -> str:
         return self.ollama_secondary_url or self.ollama_base_url
 
-    def resolved_celery_broker_url(self) -> str:
-        return self.celery_broker_url or self.resolved_redis_url()
-
-    def resolved_celery_result_backend(self) -> str:
-        return self.celery_result_backend or self.resolved_redis_url()
+    def resolved_telegram_webhook_secret(self) -> str:
+        if self.telegram_webhook_secret.strip():
+            return self.telegram_webhook_secret.strip()
+        digest = hmac.new(
+            self.jwt_secret_key.encode("utf-8"),
+            b"signaldesk-telegram-webhook",
+            hashlib.sha256,
+        ).hexdigest()
+        return digest[:48]
 
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),

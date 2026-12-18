@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Check, Pencil, X } from "lucide-react";
 import { loadRuns, saveRuns } from "../lib/researchStore";
 import { CardHeader, StatusBadge } from "./ui";
+import { ExportButtons } from "./ExportButtons";
 import { Markdown, markdownPreview } from "./Markdown";
 
 const ACTIVITY_TITLES = {
@@ -162,6 +163,12 @@ export function AgentDraftReview({ filter = "pending", onReviewed }) {
                       Cancel
                     </button>
                   </div>
+                </div>
+              )}
+
+              {(run.status === "approved" || run.status === "edited") && (
+                <div className="card-footer">
+                  <ExportButtons title={headline(run)} content={run.output || ""} />
                 </div>
               )}
 

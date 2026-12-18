@@ -40,11 +40,11 @@ def configure_logging(level: str = "INFO") -> None:
     root_logger.addHandler(handler)
     root_logger.setLevel(log_level)
 
-    for logger_name in ("uvicorn", "uvicorn.error", "uvicorn.access", "sqlalchemy.engine"):
+    for logger_name in ("uvicorn", "uvicorn.error", "uvicorn.access", "sqlalchemy.engine", "httpx", "httpcore"):
         logger = logging.getLogger(logger_name)
         logger.handlers.clear()
         logger.propagate = True
-        if logger_name == "sqlalchemy.engine":
+        if logger_name in ("sqlalchemy.engine", "httpx", "httpcore"):
             logger.setLevel(logging.WARNING)
         else:
             logger.setLevel(log_level)

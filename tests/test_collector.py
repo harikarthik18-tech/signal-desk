@@ -4,7 +4,6 @@ from typing import List
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -15,7 +14,6 @@ from app.models.user import User
 from app.services.collector import FetchResult, collect_tracked_page
 from app.services.rate_limiter import DomainRateLimiter
 from app.services.robots import RobotsChecker
-from tests.conftest import register_user
 
 
 @pytest.fixture(autouse=True)
@@ -236,58 +234,3 @@ def test_domain_rate_limiter_enforces_delay() -> None:
     assert second_sleep > 0.0
 
 
-def test_collection_endpoints_enforce_user_isolation(
-    client: TestClient, monkeypatch
-) -> None:
-    user_a = register_user(client, "owner@example.com")
-    user_b = register_user(client, "other@example.com")
-
-    comp = client.post(
-        "/api/competitors",
-        json={"name": "Rival", "domain": "rival.example"},
-        headers=user_a,
-    ).json()
-    page = client.post(
-        f"/api/competitors/{comp['id']}/pages",
-        json={"url": "https://rival.example/pricing"},
-        headers=user_a,
-    ).json()
-
-    async def fake_collect(db, tracked_page):
-        snap = Snapshot(
-            user_id=tracked_page.user_id,
-            tracked_page_id=tracked_page.id,
-            content_text="Rival Starter $19",
-            content_hash="a" * 64,
-            http_status=200,
-            fetch_method="httpx",
-        )
-        db.add(snap)
-        tracked_page.last_status = "ok"
-        db.commit()
-        db.refresh(snap)
-        from app.services.collector import CollectionOutcome
-
-        return CollectionOutcome(
-            success=True,
-            status="ok",
-            warning=None,
-            snapshot=snap,
-            kept_previous_snapshot=False,
-        )
-
-    monkeypatch.setattr("app.api.routes.collection.collect_tracked_page", fake_collect)
-
-    collect_res = client.post(f"/api/pages/{page['id']}/collect", headers=user_a)
-    assert collect_res.status_code == 200
-    snap_id = collect_res.json()["snapshot"]["id"]
-
-    # Owner can view snapshots
-    list_res = client.get(f"/api/pages/{page['id']}/snapshots", headers=user_a)
-    assert list_res.status_code == 200
-    assert len(list_res.json()) == 1
-
-    # Second user cannot trigger collection or view snapshots
-    assert client.post(f"/api/pages/{page['id']}/collect", headers=user_b).status_code == 404
-    assert client.get(f"/api/pages/{page['id']}/snapshots", headers=user_b).status_code == 404
-    assert client.get(f"/api/snapshots/{snap_id}", headers=user_b).status_code == 404

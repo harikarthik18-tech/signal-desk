@@ -1,9 +1,10 @@
 import React, { useState } from "react";
-import { ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Loader2, PlayCircle } from "lucide-react";
 import { extractErrorMessage } from "../api/client";
 import { ErrorBanner } from "../components/StateViews";
 import { Notice } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { AuthArtwork } from "../components/AuthArtwork";
 
 function GoogleIcon() {
   // Google's brand mark must keep its official colours.
@@ -17,8 +18,12 @@ function GoogleIcon() {
   );
 }
 
+// Google sign-in stays hidden until it is configured.
+const GOOGLE_AUTH_ENABLED = import.meta.env.VITE_GOOGLE_AUTH_ENABLED === "true";
+
 export function LoginPage({ initialMode = "login", onBack }) {
-  const { login, register } = useAuth();
+  const { login, register, enterDemo } = useAuth();
+  const [demoLoading, setDemoLoading] = useState(false);
   const [mode, setMode] = useState(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -53,28 +58,50 @@ export function LoginPage({ initialMode = "login", onBack }) {
     }
   };
 
+  const tryDemo = async () => {
+    setError("");
+    setDemoLoading(true);
+    try {
+      await enterDemo();
+    } catch (err) {
+      setError(extractErrorMessage(err, "The demo is unavailable right now."));
+      setDemoLoading(false);
+    }
+  };
+
   return (
     <div className="grid min-h-dvh bg-surface text-fg lg:grid-cols-2">
-      {/* Product statement (desktop only) */}
-      <aside className="hidden flex-col justify-between border-r border-line bg-canvas p-10 lg:flex">
-        <span className="flex items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="flex h-6 w-6 items-center justify-center rounded-sm bg-accent text-xs font-semibold text-on-accent"
-          >
-            S
+      {/* Artwork + product statement */}
+      <aside className="relative hidden min-h-[560px] lg:block">
+        <AuthArtwork mode={mode} />
+        <div className="absolute inset-x-0 top-0 flex flex-col gap-10 p-10 text-white">
+          <span className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="flex h-6 w-6 items-center justify-center rounded-sm bg-white text-xs font-semibold text-[#111113]"
+            >
+              S
+            </span>
+            <span className="text-base font-semibold tracking-tight">SignalDesk</span>
           </span>
-          <span className="text-base font-semibold tracking-tight">SignalDesk</span>
-        </span>
-        <div className="max-w-md">
-          <p className="text-2xl font-semibold tracking-tight">Turn competitor moves into clear signals.</p>
-          <p className="mt-3 text-base leading-relaxed text-fg-muted">
-            Monitor competitor pages, review AI findings with quoted evidence, and share reports
-            built only from what you approved.
-          </p>
+          <div className="max-w-md">
+            <p className="text-2xl font-semibold tracking-tight">
+              {mode === "login" ? "Your signals kept moving while you were away." : "Tell it about your startup once."}
+            </p>
+            <p className="mt-3 text-base leading-relaxed text-white/70">
+              {mode === "login"
+                ? "Pick up the conversation where you left off. Everything waiting for your decision is in one place."
+                : "Just talk to it. SignalDesk remembers what matters, tracks your competitors, and never acts without your approval."}
+            </p>
+          </div>
         </div>
-        <p className="text-xs text-fg-subtle">Competitor intelligence for founders.</p>
+        <p className="absolute bottom-8 left-10 text-xs text-white/50">Competitor intelligence for founders.</p>
       </aside>
+
+      {/* Compact artwork band on small screens */}
+      <div className="relative h-36 overflow-hidden lg:hidden">
+        <AuthArtwork mode={mode} />
+      </div>
 
       {/* Auth form */}
       <div className="flex flex-col px-4 py-6 sm:px-8">
@@ -95,7 +122,7 @@ export function LoginPage({ initialMode = "login", onBack }) {
             <p className="mt-1 text-sm text-fg-muted">
               {mode === "login"
                 ? "Enter your email and password to continue."
-                : "Start tracking competitors in a few minutes."}
+                : "Takes 20 seconds. Your name goes on the reports you export."}
             </p>
 
             <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -111,6 +138,7 @@ export function LoginPage({ initialMode = "login", onBack }) {
                     id="auth-fullname"
                     type="text"
                     autoComplete="name"
+                    required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     className="input"
@@ -202,14 +230,23 @@ export function LoginPage({ initialMode = "login", onBack }) {
 
             <button
               type="button"
-              onClick={() =>
-                setNotice("Google sign-in isn't available yet. Please log in with your email instead.")
-              }
+              onClick={tryDemo}
+              disabled={demoLoading}
               className="btn btn-secondary btn-block h-10"
             >
-              <GoogleIcon />
-              Continue with Google
+              {demoLoading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <PlayCircle aria-hidden="true" />}
+              Try the demo (no sign-up)
             </button>
+            {GOOGLE_AUTH_ENABLED && (
+              <button
+                type="button"
+                onClick={() => setNotice("Google sign-in isn't available yet. Please log in with your email instead.")}
+                className="btn btn-secondary btn-block mt-2 h-10"
+              >
+                <GoogleIcon />
+                Continue with Google
+              </button>
+            )}
 
             <p className="mt-6 text-center text-sm text-fg-muted">
               {mode === "login" ? (

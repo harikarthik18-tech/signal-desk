@@ -118,7 +118,7 @@ async def _run_llm(
         if not model:
             continue
         try:
-            return await _call_ollama_chat(
+            output = await _call_ollama_chat(
                 base_url=base_url,
                 model=model,
                 system_prompt=system_prompt,
@@ -132,6 +132,7 @@ async def _run_llm(
                 redis_url=settings.resolved_redis_url(),
                 api_key=api_key or None,
             )
+            return output
         except Exception as exc:
             logger.warning("Agent LLM call failed", extra={"model": model, "error": str(exc)})
             continue
@@ -428,12 +429,16 @@ async def _fetch_site_text(url: str, settings: Settings, max_chars: int = 6000) 
                 max_redirects=settings.fetch_max_redirects,
                 max_bytes=min(settings.fetch_max_bytes, 2 * 1024 * 1024),
             )
-        if result.status_code >= 400:
-            return ""
-        return extract_readable_text(result.html)[:max_chars]
+        text = "" if result.status_code >= 400 else extract_readable_text(result.html)
     except Exception as exc:
         logger.warning("Onboarding site fetch failed", extra={"error": str(exc)})
-        return ""
+        text = ""
+    # JavaScript-heavy sites return almost no text to a plain fetch: ask Jina Reader.
+    if len(text) < 400:
+        from app.services.integrations.reader import read_url
+
+        text = (await read_url(clean, max_chars=max_chars, settings=settings)) or text
+    return text[:max_chars]
 
 
 def _clean_competitors(raw: Any) -> List[Dict[str, str]]:

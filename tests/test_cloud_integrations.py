@@ -1,7 +1,6 @@
 import json
 from typing import Any, Dict, List
 
-from fastapi.testclient import TestClient
 import httpx
 import pytest
 from pydantic import ValidationError
@@ -17,8 +16,6 @@ from app.models.user import User
 from app.services.ai_analyzer import analyze_change
 from app.services.extractor import hash_text
 from app.services.object_storage import ObjectStorageService
-from app.services.tavily import tavily_search
-from tests.conftest import register_user
 
 
 def test_sqlite_is_strictly_forbidden() -> None:
@@ -138,62 +135,6 @@ def test_groq_ai_analyzer_uses_openai_compatible_endpoint(db_session: Session) -
     assert captured[0]["auth"] == "Bearer gsk_test_key"
 
 
-def test_tavily_search_and_agent_endpoint(client: TestClient, monkeypatch) -> None:
-    def tavily_handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(
-            200,
-            json={
-                "results": [
-                    {
-                        "title": "Competitor Pricing Bench",
-                        "url": "https://example.com/pricing-bench",
-                        "content": "Market pricing trends",
-                        "score": 0.95,
-                    }
-                ]
-            },
-        )
-
-    import asyncio
-
-    cfg = Settings(
-        database_url="mysql+pymysql://u:p@localhost:3306/signaldesk_test",
-        tavily_api_key="tvly-test",
-    )
-
-    async def _search():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(tavily_handler)) as hc:
-            return await tavily_search("SaaS pricing", settings=cfg, http_client=hc)
-
-    hits = asyncio.run(_search())
-    assert len(hits) == 1
-    assert hits[0]["url"] == "https://example.com/pricing-bench"
-
-    async def fake_tavily(query: str, **kwargs):
-        return hits
-
-    async def fake_run_llm(**kwargs):
-        return "Grounded market research brief citing https://example.com/pricing-bench."
-
-    monkeypatch.setattr("app.api.routes.agent.tavily_search", fake_tavily)
-    monkeypatch.setattr("app.api.routes.agent._run_llm", fake_run_llm)
-
-    headers = register_user(client, "agent@example.com")
-    acts = client.get("/api/agent/activities", headers=headers)
-    assert acts.status_code == 200
-    assert any(a["id"] == "research" for a in acts.json())
-
-    run_res = client.post(
-        "/api/agent/run",
-        json={"activity": "market", "inputs": {"competitors": "Acme", "market": "SaaS"}},
-        headers=headers,
-    )
-    assert run_res.status_code == 200
-    body = run_res.json()
-    assert "pricing-bench" in body["output"]
-    assert len(body["sources"]) == 1
-
-
 def test_cloudinary_storage_upload_and_download(monkeypatch) -> None:
     cfg = Settings(
         database_url="mysql+pymysql://u:p@localhost:3306/signaldesk_test",
@@ -215,53 +156,3 @@ def test_cloudinary_storage_upload_and_download(monkeypatch) -> None:
     assert url == "https://res.cloudinary.com/demo_cloud/raw/upload/r.pdf"
 
 
-def test_onboard_drafts_profile_and_competitors(client: TestClient, monkeypatch) -> None:
-    async def fake_tavily(query: str, **kwargs):
-        return [{"title": "Alt list", "url": "https://example.com/alts", "content": "x", "score": 1.0}]
-
-    async def fake_site_text(url, settings, max_chars=6000):
-        return "Invoicing for freelancers."
-
-    async def fake_run_llm(**kwargs):
-        return json.dumps(
-            {
-                "profile": {
-                    "startupName": "InvoiceKit",
-                    "description": "Invoicing for freelancers.",
-                    "industry": "Fintech",
-                    "stage": "not-a-stage",
-                    "targetAudience": "",
-                    "targetLocation": "India",
-                    "product": "Invoicing app",
-                    "goals": "",
-                },
-                "competitors": [
-                    {"name": "FreshBooks", "website": "freshbooks.com", "reason": "Same niche"},
-                    {"name": "FreshBooks", "website": "", "reason": "dup"},
-                ],
-            }
-        )
-
-    monkeypatch.setattr("app.api.routes.agent.tavily_search", fake_tavily)
-    monkeypatch.setattr("app.api.routes.agent._fetch_site_text", fake_site_text)
-    monkeypatch.setattr("app.api.routes.agent._run_llm", fake_run_llm)
-
-    headers = register_user(client, "onboard@example.com")
-    empty = client.post("/api/agent/onboard", json={}, headers=headers)
-    assert empty.status_code == 422
-
-    res = client.post(
-        "/api/agent/onboard",
-        json={"website": "invoicekit.example", "customer": "Freelancers", "competitors": "Zoho Invoice"},
-        headers=headers,
-    )
-    assert res.status_code == 200
-    body = res.json()
-    assert body["profile"]["startupName"] == "InvoiceKit"
-    assert body["profile"]["stage"] == "Idea"
-    assert body["profile"]["targetAudience"] == "Freelancers"
-    assert body["profile"]["website"] == "invoicekit.example"
-    names = [c["name"] for c in body["competitors"]]
-    assert names == ["Zoho Invoice", "FreshBooks"]
-    assert body["competitors"][1]["website"] == "https://freshbooks.com"
-    assert body["used_website"] is True

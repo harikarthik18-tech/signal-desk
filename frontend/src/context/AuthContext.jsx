@@ -2,7 +2,9 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import {
   TOKEN_STORAGE_KEY,
   fetchCurrentUser,
+  loginDemo,
   loginUser,
+  logoutUser,
   registerUser,
   setUnauthorizedHandler,
 } from "../api/client";
@@ -28,6 +30,8 @@ export function AuthProvider({ children }) {
   }, [clearToken]);
 
   const logout = useCallback(() => {
+    // Best effort: tokens are stateless, the server only records the logout.
+    logoutUser().catch(() => {});
     clearToken();
     setUser(null);
   }, [clearToken]);
@@ -84,8 +88,16 @@ export function AuthProvider({ children }) {
     return data.user;
   }, [storeToken]);
 
+  const enterDemo = useCallback(async () => {
+    const data = await loginDemo();
+    // The demo lasts for this browser tab only.
+    storeToken(data.access_token, false);
+    setUser(data.user);
+    return data.user;
+  }, [storeToken]);
+
   return (
-    <AuthContext.Provider value={{ user, initializing, login, register, logout }}>
+    <AuthContext.Provider value={{ user, setUser, initializing, login, register, enterDemo, logout }}>
       {children}
     </AuthContext.Provider>
   );

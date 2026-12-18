@@ -1,7 +1,9 @@
 FROM node:22-alpine AS build
 
-ARG VITE_API_BASE_URL=""
+ARG VITE_API_BASE_URL="https://backend-production-1f8b9c8d.up.railway.app"
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+ARG VITE_SENTRY_DSN=""
+ENV VITE_SENTRY_DSN=${VITE_SENTRY_DSN}
 
 WORKDIR /app
 COPY package.json package-lock.json ./
