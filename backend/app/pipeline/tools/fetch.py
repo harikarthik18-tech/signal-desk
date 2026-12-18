@@ -13,7 +13,7 @@ import httpx
 from app.core.config import Settings
 from app.core.logging import get_logger
 from app.services.collector import FetchError, _fetch_once_safe_redirects
-from app.services.extractor import extract_readable_text, strip_footer_noise
+from app.services.extractor import clean_source_text, extract_readable_text
 from app.services.integrations import reader
 from app.services.robots import RobotsChecker
 from app.services.url_guard import UnsafeURLError, validate_public_url
@@ -58,14 +58,14 @@ async def fetch_page(url: str, settings: Settings) -> Page:
     if reader.is_enabled(settings):
         text = await reader.read_url(clean, max_chars=MAX_TEXT, settings=settings)
         if text and len(text) > 200:
-            return Page(clean, strip_footer_noise(text)[:MAX_TEXT], "jina")
+            return Page(clean, clean_source_text(text)[:MAX_TEXT], "jina")
 
     try:
         async with httpx.AsyncClient(timeout=15.0, headers={"User-Agent": USER_AGENT}) as client:
             result = await _fetch_once_safe_redirects(client, clean, max_redirects=3, max_bytes=MAX_BYTES)
         if result.status_code >= 400:
             return Page(clean, "", "failed", f"http {result.status_code}")
-        return Page(clean, extract_readable_text(result.html)[:MAX_TEXT], "httpx")
+        return Page(clean, clean_source_text(extract_readable_text(result.html))[:MAX_TEXT], "httpx")
     except (UnsafeURLError, FetchError) as exc:
         return Page(clean, "", "blocked", str(exc))
     except Exception as exc:

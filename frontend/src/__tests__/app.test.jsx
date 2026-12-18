@@ -170,7 +170,7 @@ const RUN = {
     { id: 1, section: "market", claim: "Therapists spend up to ten hours a week on notes.", quote: "spend up to ten hours every week writing session notes", source_ref: 1, confidence: "high", verified: "verified", decision: "pending", edited_text: null, detail: {} },
     { id: 2, section: "market", claim: "Therapists dislike paperwork.", quote: "therapists hate paperwork", source_ref: 1, confidence: "low", verified: "unverified", decision: "pending", edited_text: null, detail: {} },
     { id: 3, section: "competitors", claim: "TheraDoc sells automatic summaries.", quote: "TheraDoc charges 49 euros per month", source_ref: 2, confidence: "high", verified: "verified", decision: "pending", edited_text: null,
-      detail: { name: "TheraDoc", pricing: "49 €/month", relevance: "Bigger team; compete on French compliance." } },
+      detail: { name: "TheraDoc", url: "https://www.theradoc.example/realtime/launch-pricing-model-at-%E2%82%B949-per-month", pricing: "49 €/month", relevance: "Bigger team; compete on French compliance." } },
     { id: 4, section: "customers", claim: "Notes eat evenings.", quote: "writing session notes by hand", source_ref: 1, confidence: "medium", verified: "verified", decision: "pending", edited_text: null, detail: {} },
     { id: 5, section: "risks", claim: "Health data must be hosted with HDS.", quote: "", source_ref: 1, confidence: "medium", verified: "source_only", decision: "pending", edited_text: null, detail: {} },
   ],
@@ -636,17 +636,18 @@ describe("SignalDesk v4 shell", () => {
     await logInAs();
     const nav = await findSidebar();
     const marketBtn = within(nav).getByRole("button", { name: "Market" });
-    await waitFor(() => expect(within(marketBtn).getByLabelText("New notification")).toHaveClass("bg-success"));
+    // A finished analysis leaves no coloured section notification dots in the sidebar.
+    expect(within(marketBtn).queryByLabelText("New notification")).toBeNull();
     expect(marketBtn).not.toHaveTextContent("2");
     expect(within(nav).getByLabelText("Needs attention")).toBeInTheDocument(); // Opportunities unavailable
     const risksBtn = within(nav).getByRole("button", { name: "Risks" });
-    expect(within(risksBtn).getByLabelText("New notification")).toHaveClass("bg-red-500");
+    expect(within(risksBtn).queryByLabelText("New notification")).toBeNull();
     const reviewBtn = within(nav).getByRole("button", { name: "Review" });
     expect(within(reviewBtn).getByLabelText("New notification")).toHaveClass("bg-success");
     expect(reviewBtn).not.toHaveTextContent("5");
 
     fireEvent.click(within(nav).getByRole("button", { name: "Market" }));
-    await waitFor(() => expect(within(marketBtn).queryByLabelText("New notification")).toBeNull());
+    expect(within(marketBtn).queryByLabelText("New notification")).toBeNull();
     expect(within(reviewBtn).getByLabelText("New notification")).toBeInTheDocument();
     expect(await screen.findByText("Therapists spend up to ten hours a week on notes.")).toBeInTheDocument();
     expect(screen.getByText(/Confidence: Medium/)).toBeInTheDocument();
@@ -659,8 +660,11 @@ describe("SignalDesk v4 shell", () => {
     expect(within(drawer).getByRole("region", { name: "Important points for your project" })).toHaveTextContent(
       "Therapists spend up to ten hours a week on notes.",
     );
-    expect(within(drawer).queryByText("Help Center")).toBeNull();
+    expect(within(drawer).getByRole("link", { name: "Help Center" })).toBeInTheDocument();
+    expect(within(drawer).getByRole("link", { name: "Contact Us" })).toBeInTheDocument();
+    expect(within(drawer).getByText("Help Center").closest("a")).not.toBeNull();
     expect(within(drawer).queryByText("Subscribe")).toBeNull();
+    expect(within(drawer).queryByText("Instagram")).toBeNull();
     expect(within(drawer).getByRole("link", { name: /Visit page/ })).toHaveAttribute(
       "href",
       "https://www.health.example/notes",
@@ -671,7 +675,12 @@ describe("SignalDesk v4 shell", () => {
 
     // Competitors show as cards sized against the founder's team.
     fireEvent.click(within(nav).getByRole("button", { name: "Competitors" }));
-    expect(await screen.findByText("Bigger team; compete on French compliance.")).toBeInTheDocument();
+    const competitorDetail = await screen.findByText("Bigger team; compete on French compliance.");
+    expect(competitorDetail).toBeInTheDocument();
+    expect(competitorDetail).toHaveClass("break-words");
+    expect(competitorDetail.closest("li")).toHaveClass("min-w-0");
+    const competitorUrl = screen.getByRole("link", { name: /theradoc\.example\/realtime/ });
+    expect(competitorUrl).toHaveClass("block", "truncate", "max-w-full");
   });
 
   it("an unavailable section lists its sources and can be retried alone", async () => {
@@ -983,6 +992,25 @@ describe("SignalDesk v4 shell", () => {
     expect(await screen.findByRole("complementary", { name: "Customer insight filters" })).toBeInTheDocument();
     expect(screen.getByText("2 of 2 customer insights")).toBeInTheDocument();
     expect(screen.getByText("Billing sync breaks every Friday.")).toBeInTheDocument();
+
+    // Hide setup: the preview keeps its content and expands into that column.
+    const layout = screen.getByRole("table").closest("[data-show-setup]");
+    expect(layout).toHaveAttribute("data-show-setup", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Hide setup" }));
+    expect(screen.queryByRole("complementary", { name: "Customer insight filters" })).toBeNull();
+    expect(layout).toHaveAttribute("data-show-setup", "false");
+    expect(screen.getByText("2 of 2 customer insights")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show setup" }));
+    expect(screen.getByRole("complementary", { name: "Customer insight filters" })).toBeInTheDocument();
+
+    // Hide enrich: the selected-insight panel disappears and can be reopened.
+    expect(screen.getByRole("complementary", { name: "Enrich and inspect insights" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Hide enrich" }));
+    expect(screen.queryByRole("complementary", { name: "Enrich and inspect insights" })).toBeNull();
+    expect(layout).toHaveAttribute("data-show-enrich", "false");
+    expect(screen.getByText("2 of 2 customer insights")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show enrich" }));
+    expect(screen.getByRole("complementary", { name: "Enrich and inspect insights" })).toBeInTheDocument();
 
     // Filter by Verified quotes suggested filter -> hides the unverified row
     fireEvent.click(screen.getByRole("button", { name: "Verified quotes" }));

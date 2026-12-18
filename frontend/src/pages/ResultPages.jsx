@@ -61,9 +61,9 @@ function FindingCard({ finding, source, onOpenSource, boxed = false }) {
       {extras.length > 0 && (
         <dl className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
           {extras.map(([k, v]) => (
-            <div key={k} className="flex gap-1.5">
+            <div key={k} className="flex min-w-0 gap-1.5">
               <dt className="shrink-0 font-medium text-fg-subtle">{k.replace(/_/g, " ")}:</dt>
-              <dd className="text-fg">{v}</dd>
+              <dd className="min-w-0 flex-1 break-words text-fg">{v}</dd>
             </div>
           ))}
         </dl>
@@ -79,25 +79,33 @@ function FindingCard({ finding, source, onOpenSource, boxed = false }) {
 function CompetitorCard({ finding, source, onOpenSource }) {
   const d = finding.detail || {};
   return (
-    <li className="card flex flex-col gap-2 p-4">
+    <li className="card flex min-w-0 flex-col gap-2 p-4">
       <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-start gap-2">
+        <div className="flex min-w-0 flex-1 items-start gap-2">
           <span
             aria-hidden="true"
             className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${sectionDotClass(finding.section)}`}
           />
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h3 className="truncate text-sm font-semibold text-fg">{d.name || "Competitor"}</h3>
             {d.url && (
-              <a href={d.url} target="_blank" rel="noopener noreferrer" className="link truncate text-xs">
+              <a
+                href={d.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={d.url}
+                className="link block max-w-full truncate text-xs"
+              >
                 {d.url.replace(/^https?:\/\/(www\.)?/, "")}
               </a>
             )}
           </div>
         </div>
-        <EvidenceBadge status={finding.verified} />
+        <span className="shrink-0">
+          <EvidenceBadge status={finding.verified} />
+        </span>
       </div>
-      <p className="text-sm text-fg">{finding.edited_text || finding.claim}</p>
+      <p className="break-words text-sm text-fg">{finding.edited_text || finding.claim}</p>
       <dl className="space-y-1 text-xs">
         {[
           ["Pricing", d.pricing],
@@ -107,13 +115,17 @@ function CompetitorCard({ finding, source, onOpenSource }) {
         ]
           .filter(([, v]) => v)
           .map(([k, v]) => (
-            <div key={k} className="flex gap-1">
+            <div key={k} className="flex min-w-0 gap-1.5">
               <dt className="shrink-0 text-fg-subtle">{k}:</dt>
-              <dd className="text-fg">{v}</dd>
+              <dd className="min-w-0 flex-1 break-words text-fg">{v}</dd>
             </div>
           ))}
       </dl>
-      {finding.quote && <blockquote className="border-l-2 border-line-strong pl-3 text-xs italic text-fg-muted">“{finding.quote}”</blockquote>}
+      {finding.quote && (
+        <blockquote className="break-words border-l-2 border-line-strong pl-3 text-xs italic text-fg-muted">
+          “{finding.quote}”
+        </blockquote>
+      )}
       <div className="mt-auto pt-1">
         <SourceChip source={source} onOpen={(ref) => onOpenSource({ ref, quote: finding.quote })} />
       </div>

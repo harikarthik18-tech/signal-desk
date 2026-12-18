@@ -39,7 +39,9 @@ function runBadges(run) {
   for (const s of SECTIONS) {
     const st = run.sections?.[s]?.status;
     if (st === "unavailable" || st === "failed") badges[s] = "!";
-    else if (!active || st === "done") badges[s] = run.counts?.[s] || 0;
+    // Section dots are a live progress hint only. Once the analysis is done they are cleared
+    // so a finished run does not leave coloured notification dots in the sidebar.
+    else if (active && st === "done") badges[s] = run.counts?.[s] || 0;
   }
   if (active) badges.chat = "running";
   if (run.pending_review) badges.reviews = run.pending_review;

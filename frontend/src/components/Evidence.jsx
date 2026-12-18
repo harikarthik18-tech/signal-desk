@@ -37,7 +37,7 @@ export function SourceChip({ source, onOpen }) {
       className="inline-flex max-w-full cursor-pointer items-center gap-1 rounded-md border border-line bg-surface px-1.5 py-0.5 text-xs text-fg-muted hover:bg-subtle hover:text-fg"
     >
       <span className="font-semibold text-fg">[{source.ref}]</span>
-      <span className="truncate">{host}</span>
+      <span className="min-w-0 truncate">{host}</span>
     </button>
   );
 }
@@ -72,21 +72,207 @@ export function splitOnQuote(text, quote) {
 }
 
 const FOOTER_MARKER_RE =
-  /^(?:©\s*\d{4}.*|.*all rights reserved\.?|privacy policy|terms of (?:service|use)|cookie(?:s| policy)?|help center|customer support|contact(?: us| information| sales| support| finance)?|stay connected|connect with us.*|follow us|quick links|join our mailing list|keep up with.*|request a demo.*|last updated:.*|subscribe(?:\s+to\s+our\s+newsletter.*|\s+now)?|newsletter|learn more\s*→?|instagram|youtube|linkedin|twitter|facebook|tiktok|x)$/i;
+  /^(?:©\s*\d{4}.*|.*all rights reserved\.?|privacy policy|terms of (?:service|use)|cookie(?:s| policy)?|help center|customer support|contact(?: us| information| sales| support| finance)?|stay connected|connect with us.*|follow us|quick links|join our mailing list|keep up with.*|request (?:a )?(?:free )?demo.*|last updated:.*|subscribe(?:\s+to\s+our\s+newsletter.*|\s+now)?|newsletter|learn more\s*→?|instagram|youtube|linkedin|twitter|facebook|tiktok|x)$/i;
 const FOOTER_MENU_RE =
   /^(?:features|resources|careers|pricing|blog|about(?: us)?|mentorship|events|networking|clubs\s*&\s*communities|career opportunities|campus ambassadors|←?\s*all blog posts|sign in|log in|get started|[\w.+-]+@[\w-]+\.[\w.-]+|\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}|\d{2,5}\s+[A-Za-z0-9.\s]+,\s*[A-Za-z]{2}\s+\d{5}.*|\d{2,5}\s+[A-Za-z0-9.\s#]+,\s*[A-Za-z]+\s+[A-Z]\d[A-Z]\s*\d[A-Z]\d.*)$/i;
+
+const JUNK_LINE_RE =
+  /^(?:skip to (?:main )?content|no[- ]access|unlock premium(?:\s+.*)?|related (?:industry )?(?:reports?|posts?|articles?)(?:\s+.*)?|recent posts?|see all|read more|show more|load more|accept(?: all)?|we use cookies.*|cookie(?:s)? settings|request (?:a )?(?:free )?sample|download(?: pdf)?|buy now|table of contents?|listen|talk to our experts|share(?: this)?(?: article)?|advertisement|sponsored|subscribe(?: to .*)?|sign in|log in|login|menu|search|close|previous|next|back to top|←?\s*all (?:blog )?posts|more articles|view all.*|join (?:our|the).*|stay connected|follow us.*)$/i;
+
+const SECTION_END_RE =
+  /^(?:related (?:industry )?(?:reports?|posts?|articles?)|recent posts?|more articles|recommended(?: for you)?|you may also like|quick links)$/i;
+
+const SUPPORT_LINK_RE =
+  /^(?:contact(?:\s+us)?|customer\s+support|support|help(?:\s+center)?|get\s+(?:help|support)|faq|privacy\s+policy|terms(?:\s+(?:of\s+)?(?:service|use))?)$/i;
+
+function isSupportLine(text) {
+  const s = (text || "").trim();
+  if (SUPPORT_LINK_RE.test(s)) return true;
+  const md = /^\[([^\]]+)\]\((?:https?:\/\/|mailto:)[^\s)]+\)$/.exec(s);
+  return Boolean(md && SUPPORT_LINK_RE.test(md[1].trim()));
+}
+
+const MD_LINK_RE = /\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g;
+const TABLE_ROW_RE = /^\s*\|.*\|\s*$/;
+const TABLE_SEP_RE = /^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)+\|?\s*$/;
+
+function decodeHtmlEntities(text) {
+  if (!text || typeof document === "undefined") return text || "";
+  const area = document.createElement("textarea");
+  area.innerHTML = text;
+  return area.value;
+}
+
+/** Convert HTML/XML/RSS fragments that sometimes slip through readers into readable text. */
+function stripHtmlNoise(text) {
+  if (!text) return "";
+  let s = text.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1");
+  if (!/<[a-z!/][^>]*>/i.test(s)) return s;
+  s = s.replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, " ");
+  s = s.replace(/<br\s*\/?>/gi, "\n");
+  s = s.replace(/<li\b[^>]*>/gi, "\n• ");
+  s = s.replace(/<\/(p|div|li|h[1-6]|tr|item|title|description|section|article|ul|ol)>/gi, "\n");
+  s = s.replace(/<[^>]+>/g, " ");
+  s = s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1");
+  s = decodeHtmlEntities(s);
+  return s.replace(/\u00a0/g, " ");
+}
+
+/** Strip inline markdown/HTML emphasis while keeping real markdown links for LinkifiedText. */
+function cleanInline(s) {
+  if (!s) return "";
+  let out = s.replace(/\u00a0/g, " ");
+  out = out.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1");
+  const links = [];
+  out = out.replace(MD_LINK_RE, (m) => {
+    links.push(m);
+    return `\u0000${links.length - 1}\u0000`;
+  });
+  out = out.replace(/<(?:br|hr)\s*\/?>/gi, " ");
+  out = out.replace(/<[^>]+>/g, " ");
+  out = out.replace(/\*\*([^*]+)\*\*/g, "$1");
+  out = out.replace(/__([^_]+)__/g, "$1");
+  out = out.replace(/~~([^~]+)~~/g, "$1");
+  out = out.replace(/`([^`]+)`/g, "$1");
+  out = out.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1$2");
+  out = out.replace(/(^|[^_])_([^_\n]+)_(?!_)/g, "$1$2");
+  out = out.replace(/\\([\\`*_{}\[\]()#+\-.!|])/g, "$1");
+  out = out.replace(/\u0000(\d+)\u0000/g, (_, i) => links[Number(i)]);
+  out = out.replace(/\s+/g, " ").trim();
+  return out;
+}
+
+function tidyLine(s) {
+  let out = cleanInline(s);
+  out = out.replace(/^#{1,6}\s+/, "").replace(/\s+#+\s*$/, "");
+  out = out.replace(/^\s*[-*+]\s+/, "• ");
+  out = out.replace(/^\s*>\s?/, "");
+  out = out.replace(/\s+\/\s+/g, ", ");
+  out = out.replace(/,(?=\S)/g, ", ");
+  out = out.replace(/\[\s*(?:\.\.\.|…)\s*\]/g, "");
+  out = out.replace(/\s+([,.;:!?])/g, "$1");
+  out = out.replace(/^[\s|•·\-–—]+$/, "");
+  return out.replace(/\s+/g, " ").trim();
+}
+
+function splitTableRow(line) {
+  let s = line.trim();
+  if (s.startsWith("|")) s = s.slice(1);
+  if (s.endsWith("|")) s = s.slice(0, -1);
+  return s.split("|").map((c) => tidyLine(c).replace(/^\[\s*(?:\.\.\.|…)?\s*\]$/, "").trim());
+}
+
+/** Turn raw markdown tables into readable "Label: value" lines, never pipe fragments. */
+function convertTableBlock(block) {
+  const rawRows = [];
+  let header = null;
+  for (const line of block) {
+    if (TABLE_SEP_RE.test(line)) {
+      if (rawRows.length) header = rawRows.pop();
+      continue;
+    }
+    rawRows.push(splitTableRow(line));
+  }
+  const out = [];
+  if (header && header.some(Boolean) && !header.every((c) => /^(?:name|item|metric|field|value)$/i.test(c))) {
+    const label = header.filter(Boolean).join(" — ");
+    if (label) out.push(label);
+  }
+  for (const cells of rawRows) {
+    if (!cells.some(Boolean)) continue;
+    if (cells.length >= 2 && cells[0] && cells[1]) {
+      const rest = cells.slice(1).filter(Boolean);
+      out.push(`${cells[0]}: ${rest.join(" — ")}`);
+    } else if (cells[0]) {
+      out.push(cells[0]);
+    } else {
+      const rest = cells.filter(Boolean);
+      if (rest.length) out.push(rest.join(" — "));
+    }
+  }
+  return out;
+}
 
 /** Strip trailing footer/subscribe/contact boilerplate so users get clean text + a direct Visit link. */
 export function cleanSourceText(text) {
   if (!text) return "";
-  const lines = text.split(/\r?\n/);
-  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-  if (lines.length < 4) return text;
-  let cut = lines.length;
+  const raw = stripHtmlNoise(text);
+  let lines = raw.split(/\r?\n/).map((l) => l.replace(/\u00a0/g, " "));
+
+  // Drop leading navigation menus when a page starts with many short nav lines before the article.
+  const firstContent = lines.findIndex((l) => l.trim().length >= 120 && /[.!?](\s|$)/.test(l.trim()));
+  if (firstContent >= 6) {
+    const before = lines.slice(0, firstContent);
+    if (before.every((l) => l.trim().length <= 120)) lines = lines.slice(firstContent);
+  }
+
+  const blocks = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const rawLine = lines[i];
+    const trimmed = rawLine.trim();
+    if (TABLE_ROW_RE.test(trimmed) || TABLE_SEP_RE.test(trimmed)) {
+      const block = [];
+      while (i < lines.length && (TABLE_ROW_RE.test(lines[i].trim()) || TABLE_SEP_RE.test(lines[i].trim()))) {
+        block.push(lines[i]);
+        i += 1;
+      }
+      i -= 1;
+      const rows = convertTableBlock(block);
+      if (rows.length && blocks.length && blocks[blocks.length - 1] !== "") blocks.push("");
+      for (const row of rows) {
+        if (row) {
+          blocks.push(row);
+          blocks.push("");
+        }
+      }
+      continue;
+    }
+    const isHeading = /^#{1,6}\s+/.test(trimmed);
+    const cleaned = tidyLine(rawLine);
+    if (!cleaned) {
+      if (blocks.length && blocks[blocks.length - 1] !== "") blocks.push("");
+      continue;
+    }
+    if (SECTION_END_RE.test(cleaned) && blocks.filter(Boolean).length >= 4) {
+      // Keep standalone support/contact/help lines found after a "Related posts" block as links.
+      for (const restLine of lines.slice(i + 1)) {
+        const support = tidyLine(restLine);
+        if (support && isSupportLine(support)) {
+          blocks.push("", support);
+        }
+      }
+      break;
+    }
+    if (JUNK_LINE_RE.test(cleaned)) continue;
+    if (/^[|•·\-–—\s]+$/.test(cleaned)) continue;
+    if (isHeading && blocks.length && blocks[blocks.length - 1] !== "") blocks.push("");
+    blocks.push(cleaned);
+    if (isHeading) blocks.push("");
+  }
+
+  // Remove exact consecutive duplicate lines.
+  const deduped = [];
+  for (const line of blocks) {
+    if (line && deduped.length && deduped[deduped.length - 1] === line) continue;
+    deduped.push(line);
+  }
+
+  // Drop trailing footer / subscribe / contact boilerplate when markers cluster at the end.
+  // Standalone contact/support/help lines are kept so they render as links.
+  let end = deduped.length;
+  while (end > 0 && !deduped[end - 1].trim()) end -= 1;
+  let cut = end;
   let markers = 0;
-  for (let i = lines.length - 1; i >= Math.max(0, lines.length - 45); i -= 1) {
-    const s = lines[i].trim();
+  const supportLines = [];
+  for (let i = end - 1, seen = 0; i >= 0 && seen < 100; i -= 1) {
+    const s = deduped[i].trim();
     if (!s) {
+      cut = i;
+      continue;
+    }
+    seen += 1;
+    if (isSupportLine(s)) {
+      supportLines.unshift({ i, s });
       cut = i;
       continue;
     }
@@ -102,10 +288,20 @@ export function cleanSourceText(text) {
     }
     break;
   }
-  if (markers >= 2 && cut > 0 && lines.slice(0, cut).join("\n").trim()) {
-    return lines.slice(0, cut).join("\n").trimEnd();
+  let resultLines;
+  if (markers >= 2 && cut > 0) {
+    resultLines = deduped.slice(0, cut);
+    const kept = supportLines.filter((x) => x.i >= cut && x.i < end).map((x) => x.s);
+    if (kept.length) {
+      while (resultLines.length && !resultLines[resultLines.length - 1].trim()) resultLines.pop();
+      for (const line of kept) resultLines.push("", line);
+    }
+  } else {
+    resultLines = deduped;
   }
-  return text;
+
+  const result = resultLines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return result || raw.trim();
 }
 
 const STOPWORDS = new Set([
@@ -156,34 +352,58 @@ function isRelevantSentence(sentence, keywords) {
   return false;
 }
 
-const URL_OR_EMAIL_RE = /(https?:\/\/[^\s<>()]+|[\w.+-]+@[\w-]+\.[\w.-]{2,})/g;
+const LINK_OR_URL_RE = /(\[[^\]]+\]\((?:https?:\/\/|mailto:)[^\s)]+\)|https?:\/\/[^\s<>()]+|[\w.+-]+@[\w-]+\.[\w.-]{2,})/g;
 
-function LinkifiedText({ text }) {
+function TextLink({ href, children }) {
+  const isMail = href.startsWith("mailto:");
+  return (
+    <a
+      href={href}
+      {...(isMail ? {} : { target: "_blank", rel: "noopener noreferrer" })}
+      className="link font-medium underline decoration-1 underline-offset-2"
+    >
+      {children}
+    </a>
+  );
+}
+
+function LinkifiedText({ text, sourceUrl }) {
   if (!text) return null;
-  const tokens = text.split(URL_OR_EMAIL_RE);
+  if (sourceUrl && SUPPORT_LINK_RE.test(text.trim())) {
+    return <TextLink href={sourceUrl}>{text}</TextLink>;
+  }
+  const tokens = text.split(LINK_OR_URL_RE);
   return tokens.map((part, idx) => {
     if (!part) return null;
+    const md = /^\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)$/.exec(part);
+    if (md) {
+      return (
+        <TextLink key={idx} href={md[2]}>
+          {md[1]}
+        </TextLink>
+      );
+    }
     if (/^https?:\/\//i.test(part)) {
       return (
-        <a key={idx} href={part} target="_blank" rel="noopener noreferrer" className="link underline">
+        <TextLink key={idx} href={part}>
           {part}
-        </a>
+        </TextLink>
       );
     }
     if (/^[\w.+-]+@[\w-]+\.[\w.-]{2,}$/.test(part)) {
       return (
-        <a key={idx} href={`mailto:${part}`} className="link underline">
+        <TextLink key={idx} href={`mailto:${part}`}>
           {part}
-        </a>
+        </TextLink>
       );
     }
     return <React.Fragment key={idx}>{part}</React.Fragment>;
   });
 }
 
-function RelevantHighlightedText({ text, keywords }) {
+function RelevantHighlightedText({ text, keywords, sourceUrl }) {
   if (!text) return null;
-  if (!keywords.length) return <LinkifiedText text={text} />;
+  if (!keywords.length) return <LinkifiedText text={text} sourceUrl={sourceUrl} />;
   const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z0-9"“])/);
   return sentences.map((chunk, idx) => {
     const prefix = idx > 0 ? " " : "";
@@ -192,7 +412,7 @@ function RelevantHighlightedText({ text, keywords }) {
         <React.Fragment key={idx}>
           {prefix}
           <mark className="rounded bg-success-bg px-1 py-0.5 text-fg ring-1 ring-success-line">
-            <LinkifiedText text={chunk} />
+            <LinkifiedText text={chunk} sourceUrl={sourceUrl} />
           </mark>
         </React.Fragment>
       );
@@ -200,10 +420,60 @@ function RelevantHighlightedText({ text, keywords }) {
     return (
       <React.Fragment key={idx}>
         {prefix}
-        <LinkifiedText text={chunk} />
+        <LinkifiedText text={chunk} sourceUrl={sourceUrl} />
       </React.Fragment>
     );
   });
+}
+
+function SourceBody({ text, parts, keywords, sourceUrl, markRef }) {
+  const paragraphs = text
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (!paragraphs.length) return null;
+
+  const quote = parts?.[1];
+  let markedIdx = -1;
+  if (quote) {
+    markedIdx = paragraphs.findIndex((p) => splitOnQuote(p, quote));
+  }
+
+  // Quote spans a paragraph break: fall back to rendering around the whole quote.
+  if (quote && markedIdx === -1) {
+    return (
+      <p className="whitespace-pre-wrap break-words leading-7">
+        <RelevantHighlightedText text={parts[0]} keywords={keywords} sourceUrl={sourceUrl} />
+        <mark ref={markRef} className="rounded bg-warning-bg px-1 py-0.5 font-medium text-fg ring-1 ring-warning-line">
+          {parts[1]}
+        </mark>
+        <RelevantHighlightedText text={parts[2]} keywords={keywords} sourceUrl={sourceUrl} />
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {paragraphs.map((para, idx) => {
+        const pParts = quote && idx === markedIdx ? splitOnQuote(para, quote) : null;
+        return (
+          <p key={idx} className="whitespace-pre-wrap break-words leading-7">
+            {pParts ? (
+              <>
+                <RelevantHighlightedText text={pParts[0]} keywords={keywords} sourceUrl={sourceUrl} />
+                <mark ref={markRef} className="rounded bg-warning-bg px-1 py-0.5 font-medium text-fg ring-1 ring-warning-line">
+                  {pParts[1]}
+                </mark>
+                <RelevantHighlightedText text={pParts[2]} keywords={keywords} sourceUrl={sourceUrl} />
+              </>
+            ) : (
+              <RelevantHighlightedText text={para} keywords={keywords} sourceUrl={sourceUrl} />
+            )}
+          </p>
+        );
+      })}
+    </div>
+  );
 }
 
 const SECTION_SHORT = {
@@ -357,19 +627,13 @@ export function SourceDrawer({ runId, refNo, quote, onClose }) {
             <p className="text-xs text-fg-subtle">We could only read the search snippet for this page.</p>
           )}
           {source && (
-            <p className="whitespace-pre-wrap break-words">
-              {parts ? (
-                <>
-                  <RelevantHighlightedText text={parts[0]} keywords={projectKeywords} />
-                  <mark ref={markRef} className="rounded bg-warning-bg px-1 py-0.5 font-medium text-fg ring-1 ring-warning-line">
-                    {parts[1]}
-                  </mark>
-                  <RelevantHighlightedText text={parts[2]} keywords={projectKeywords} />
-                </>
-              ) : (
-                <RelevantHighlightedText text={cleanedText || "No text was captured for this source."} keywords={projectKeywords} />
-              )}
-            </p>
+            <SourceBody
+              text={cleanedText || "No text was captured for this source."}
+              parts={parts}
+              keywords={projectKeywords}
+              sourceUrl={source.url}
+              markRef={markRef}
+            />
           )}
         </div>
         {source?.url && (

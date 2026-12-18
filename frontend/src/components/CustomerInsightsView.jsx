@@ -5,6 +5,10 @@ import {
   ChevronDown,
   ChevronRight,
   Loader2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
   RotateCcw,
   Scale,
   Search,
@@ -95,6 +99,10 @@ export function CustomerInsightsView({
   const [openGroup, setOpenGroup] = useState("segment");
   const [limitMode, setLimitMode] = useState("max"); // "max" | "custom"
   const [customLimit, setCustomLimit] = useState(10);
+
+  // Collapsible side panels: hiding either lets the preview table take that space.
+  const [showSetup, setShowSetup] = useState(true);
+  const [showEnrich, setShowEnrich] = useState(true);
 
   // Right "Enrich your list" toggles
   const [cols, setCols] = useState({
@@ -273,16 +281,44 @@ export function CustomerInsightsView({
       )}
 
       {findings.length > 0 && (
-        <div className="grid overflow-hidden rounded-xl border border-line bg-surface lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_280px]">
+        <div
+          className={`grid overflow-hidden rounded-xl border border-line bg-surface ${
+            showSetup
+              ? "lg:grid-cols-[260px_minmax(0,1fr)]"
+              : "lg:grid-cols-[minmax(0,1fr)]"
+          } ${
+            showSetup && showEnrich
+              ? "xl:grid-cols-[260px_minmax(0,1fr)_280px]"
+              : !showSetup && showEnrich
+                ? "xl:grid-cols-[minmax(0,1fr)_280px]"
+                : showSetup && !showEnrich
+                  ? "xl:grid-cols-[260px_minmax(0,1fr)]"
+                  : "xl:grid-cols-[minmax(0,1fr)]"
+          }`}
+          data-show-setup={showSetup ? "true" : "false"}
+          data-show-enrich={showEnrich ? "true" : "false"}
+        >
           {/* Left Setup & Filters pane */}
+          {showSetup && (
           <aside aria-label="Customer insight filters" className="flex flex-col border-b border-line lg:border-b-0 lg:border-r">
-            <div className="flex items-center justify-between border-b border-line px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2.5">
               <span className="text-sm font-semibold text-fg">Setup</span>
-              {activeFilterCount > 0 && (
-                <button type="button" onClick={clearFilters} className="link text-xs">
-                  Clear ({activeFilterCount})
+              <div className="flex items-center gap-1.5">
+                {activeFilterCount > 0 && (
+                  <button type="button" onClick={clearFilters} className="link text-xs">
+                    Clear ({activeFilterCount})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowSetup(false)}
+                  aria-label="Hide setup"
+                  title="Hide setup"
+                  className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-subtle hover:text-fg"
+                >
+                  <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
                 </button>
-              )}
+              </div>
             </div>
 
             <div className="space-y-3 p-3">
@@ -497,34 +533,61 @@ export function CustomerInsightsView({
               </div>
             </div>
           </aside>
+          )}
 
           {/* Center Preview Table */}
-          <div className="flex min-w-0 flex-col border-b border-line xl:border-b-0 xl:border-r">
+          <div className={`flex min-w-0 flex-col border-b border-line xl:border-b-0 ${showEnrich ? "xl:border-r" : ""}`}>
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-2.5">
-              <div>
-                <p className="text-sm font-semibold text-fg">Preview</p>
-                <p className="text-xs text-fg-subtle">
-                  {visible.length} of {findings.length} customer insights
-                </p>
-              </div>
-              <div className="relative w-full sm:w-64">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-subtle" aria-hidden="true" />
-                <input
-                  type="text"
-                  aria-label="Search customer insights"
-                  value={tableSearch}
-                  onChange={(e) => setTableSearch(e.target.value)}
-                  placeholder="Search"
-                  className="input input-sm w-full pl-8 pr-7"
-                />
-                {tableSearch && (
+              <div className="flex items-center gap-2">
+                {!showSetup && (
                   <button
                     type="button"
-                    aria-label="Clear search"
-                    onClick={() => setTableSearch("")}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-fg-subtle hover:text-fg"
+                    onClick={() => setShowSetup(true)}
+                    aria-label="Show setup"
+                    title="Show setup"
+                    className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-line-strong bg-surface px-2 text-xs font-medium text-fg transition-colors hover:bg-subtle"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <PanelLeftOpen className="h-3.5 w-3.5" aria-hidden="true" /> Show setup
+                  </button>
+                )}
+                <div>
+                  <p className="text-sm font-semibold text-fg">Preview</p>
+                  <p className="text-xs text-fg-subtle">
+                    {visible.length} of {findings.length} customer insights
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative w-full sm:w-64">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-subtle" aria-hidden="true" />
+                  <input
+                    type="text"
+                    aria-label="Search customer insights"
+                    value={tableSearch}
+                    onChange={(e) => setTableSearch(e.target.value)}
+                    placeholder="Search"
+                    className="input input-sm w-full pl-8 pr-7"
+                  />
+                  {tableSearch && (
+                    <button
+                      type="button"
+                      aria-label="Clear search"
+                      onClick={() => setTableSearch("")}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-fg-subtle hover:text-fg"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+                {!showEnrich && (
+                  <button
+                    type="button"
+                    onClick={() => setShowEnrich(true)}
+                    aria-label="Show enrich"
+                    title="Show enrich"
+                    className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-line-strong bg-surface px-2 text-xs font-medium text-fg transition-colors hover:bg-subtle"
+                  >
+                    <PanelRightOpen className="h-3.5 w-3.5" aria-hidden="true" /> Show enrich
                   </button>
                 )}
               </div>
@@ -601,10 +664,22 @@ export function CustomerInsightsView({
           </div>
 
           {/* Right Enrich & Inspect panel */}
+          {showEnrich && (
           <aside aria-label="Enrich and inspect insights" className="flex flex-col bg-surface">
-            <div className="border-b border-line px-4 py-3">
-              <p className="text-sm font-semibold text-fg">Enrich your view</p>
-              <p className="text-xs text-fg-subtle">Toggle columns or act on the selected insight.</p>
+            <div className="flex items-start justify-between gap-2 border-b border-line px-4 py-3">
+              <div>
+                <p className="text-sm font-semibold text-fg">Enrich your view</p>
+                <p className="text-xs text-fg-subtle">Toggle columns or act on the selected insight.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowEnrich(false)}
+                aria-label="Hide enrich"
+                title="Hide enrich"
+                className="-mr-1.5 inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-subtle hover:text-fg"
+              >
+                <PanelRightClose className="h-4 w-4" aria-hidden="true" />
+              </button>
             </div>
 
             <div className="space-y-2 border-b border-line p-3 text-xs">
@@ -706,6 +781,7 @@ export function CustomerInsightsView({
               </div>
             )}
           </aside>
+          )}
         </div>
       )}
 

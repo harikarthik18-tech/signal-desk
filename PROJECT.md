@@ -83,7 +83,7 @@ Tests: register/login/refresh/logout; user A cannot see user B's projects; soft 
 **Goal:** a new project is fully profiled in under 60 seconds with at most 2 typed answers, everything is editable afterwards, and connecting tools is optional.
 
 Welcome conversation (runs in Chat, one question per bubble, short reactions like "Nice, a lean team!", progress hint "Almost there · 3 of 5"):
-1. **Idea (typed, the only required answer):** "Hi {first_name}! 👋 What are you building? One or two sentences is perfect."
+1. **Idea (typed, the only required answer):** "Hi {first_name}! What are you building? One or two sentences is perfect."
    → the LLM extracts startup name, product, industry, target customer, business model, region, stage, team size, competitors and website when mentioned.
 2. **Fill only the gaps,** with chips; each can be skipped ("Skip, figure it out"):
    - Startup name: typed, or the chip "Suggest a name"

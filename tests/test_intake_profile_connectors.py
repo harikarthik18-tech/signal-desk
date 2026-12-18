@@ -63,7 +63,7 @@ def test_rich_first_message_asks_only_the_gaps(client: TestClient, db_session: S
 
     start = client.get(f"/api/projects/{pid}/intake", params={"region_hint": "France"}, headers=headers).json()
     assert start["step"] == "idea"
-    assert start["question"]["text"].startswith("Hi Ada! 👋 What are you building?")
+    assert start["question"]["text"].startswith("Hi Ada! What are you building?")
     assert start["question"]["skippable"] is False
 
     view = _answer(
